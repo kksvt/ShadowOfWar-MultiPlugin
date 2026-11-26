@@ -16,6 +16,9 @@ is in hooks.cpp; changing it requires rebuilding and restarting the game.
 | Group attack | Nearby friendly Orc grunts receive one target; candidate override below 2m; scoped target-cooldown bypass; compile-time experimental rage fallback |
 | Rally | Allied Orc/Olog grunts approach the player, with temporary participant markers |
 | Multi-equip | Selecting purchased upgrades preserves already-equipped purchased siblings |
+| Wraith Burn | Y + Raise Dead; native animation/timing; modified mask casts omit summons/cleanup; native fire/poison with private blue palette; temporary all-source elemental vulnerability; configurable radii (6.5/9 m) |
+| Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; diagnostics off |
+| Cheating Death (experimental) | 100% ordinary eligible rolls and repeat scars; requested 2-minute new-request delay, end-to-end timing unverified; v2 observes death-event/queue handoff |
 | Defender repair | Automatic imported-roster normalization, trait/effect cleanup, outgoing-damage suppression, optional Awe/mortal vulnerabilities |
 | Support export | Automatic imported-roster JSONL snapshots and additional F8 captures |
 
@@ -32,34 +35,30 @@ is known.
 | --- | --- |
 | Hold Left Shift+X; release X | Aim and issue the group attack |
 | Z | Rally allies, without Shift |
+| Hold Y + normal Raise Dead input | Replace resurrection with Wraith Burn; keep Y held through the cast; modified mask casts omit summons/cleanup |
 | F8, game focused | Uruk snapshot; in menus, hold while opening a profile card if needed |
 | Open conquest overview/cards | Automatic imported-roster repair; no repair hotkey |
 
 Attack sources must be within 30m of the player and 40m of the target. Rally
 selects within 30m and stops tracking at 4m arrival or after 20 seconds.
 
-Current defaults: bypassCommandTargetCooldown=true; experimental rage recovery is
-excluded unless SOW_ENABLE_COMMAND_RAGE_RECOVERY is defined.
-forceCloseCommandAttack=true, traceCommandCrowding=false,
-ignoreCommandedGruntsForAttackLos=false. Routine grunt/skill logs are off.
+Current defaults: bypassCommandTargetCooldown=true and forceCloseCommandAttack=true.
+Routine grunt/skill logs are off. v10.61 removes the superseded command
+activation/perception/planner observers, unused LOS trial and green Wraith Burn
+overlay. Shared helpers used by working commands/blue FX remain. The optional
+release/enrage fallback remains behind SOW_ENABLE_COMMAND_RAGE_RECOVERY; its
+delay/runtime settings appear in hooks.cpp only when compiled in.
+
 Forced Awe, defender diagnostics and support exports remain configured;
-enableDefenderRepair=false for the current local command trial. Re-enable it for
-imported-defender repair. The v10.23 diagnostic defaults to
-`traceCommandActivation=true`, with the older cooldown/perception/planner
-summaries disabled. It observes both native reactivation callbacks, handle
-resolution and final activation, emitting changed command-target summaries to
-the console and existing command log. See [the activation trace guide](COMMAND-ACTIVATION-TRACE.md).
-Set `traceCommandActivation=false` to omit its six observation hooks on the next
-rebuild/restart. Define
-SOW_ENABLE_COMMAND_RAGE_RECOVERY in the
-project preprocessor settings to compile and enable the optional release/enrage
-fallback; its delay and runtime options then appear in hooks.cpp.
+enableDefenderRepair=false for the current local trial. Re-enable it for
+imported-defender repair. Console initialization no longer overrides mouse
+selection/QuickEdit; normal console-host selection preferences apply.
 
 The v10.21 experimental `prioritizeCommandTarget=true` gives the current owned
 enemy first consideration in native actor selection, addressing observed target
 suspension. It preserves global budgets and restores its temporary candidate
 list after each native policy call. Another actor can lose selection priority.
-This remains enabled for the activation investigation; it is not a general
+This remains enabled because it can preserve target selection; it is not a general
 circling fix. Crowded captures distinguish native target suspension from a
 separate pending-reactivation stall.
 See [the trial notes](COMMAND-TARGET-PRIORITY-TRIAL.md) for scope and live testing.
@@ -67,6 +66,14 @@ See [the trial notes](COMMAND-TARGET-PRIORITY-TRIAL.md) for scope and live testi
 **Development default:** debugPlayerInvincibility=true suppresses finite positive
 calculated player damage. Disable for ordinary play. It does not prevent every
 scripted death or environmental failure. Other options remain in hooks.cpp.
+
+Cheating Death uses the requested experimental 2-minute / 100% preset in
+hooks.cpp. `-1` retains the native delay/chance; repeat-scar tuning and diagnostics
+have separate switches. This affects eligible main-campaign members, excluding
+imported online and DLC factions. The delay applies when the native engine creates a request, not directly at
+death; that handoff and end-to-end timing are under investigation. It is not a
+guaranteed appearance time. See [the guide](CHEATING-DEATH.md). Defender repair
+remains on hold, with its current configuration unchanged.
 
 ## Documentation
 
@@ -76,7 +83,21 @@ scripted death or environmental failure. Other options remain in hooks.cpp.
 | [Necromancy](NECROMANCY.md) | Summons, resurrection, ring/gear effects and weapons |
 | [Commands](GRUNT-COMMANDS.md) | Aggression, targeting, close eligibility, rally and native paths |
 | [Circling research](COMMAND-CIRCLING-RESEARCH.md) | Shared target cooldown and separate native planner gates |
-| [Activation diagnostic](COMMAND-ACTIVATION-TRACE.md) | Current two-stage callback trace and capture instructions |
+| [Cleanup](CLEANUP-v10.61.md) | Retired experiments/observers, retained dependencies and console selection |
+| [Engine AI limits](ENGINE-AI-LIMITS.md) | Shared 256-slot subsystem, selection quotas, rotating task grants and population limits |
+| [Shadow of Mordor remnants](SHADOW-OF-MORDOR-LEFTOVERS.md) | Retained Wraith Burn chain, area branding, Ghûl domination and repurposed legacy names |
+| [Elven Light branding](ELVEN-LIGHT-BRAND.md) | Complete; non-elemental/freezing scope, native SetBrand integration and guards |
+| [Cheating Death](CHEATING-DEATH.md) | Native odds, interaction scores, return timer, repeat-scar policy, configuration and first gameplay test |
+| [Wraith Burn](WRAITH-BURN.md) | Completed through v10.57; Y binding; diagnostics off by default in v10.58 |
+| [Wraith Burn Curse protection](WRAITH-BURN-CURSE.md) | Native transition/removal evidence, scoped reaction deferral and gameplay test |
+| [Wraith Burn Ologs](WRAITH-BURN-OLOGS.md) | Standing-flag ignition, native Olog FX mapping and test |
+| [Wraith Burn Ground Finishers](WRAITH-BURN-FINISHERS.md) | Scoped category clear protection, Fury/ground-drain routes and tests |
+| [Wraith Burn lifetime](WRAITH-BURN-LIFETIME.md) | Secondary state suppression, native duration and removal caller diagnostics |
+| [Wraith Burn and Rage](WRAITH-BURN-RAGE.md) | Native replacement chain, scoped retention, tests and limits |
+| [Wraith Burn static analysis](WRAITH-BURN-STATIC-ANALYSIS.md) | Native interrupt gating explains the Shadow Strike timing failure; proposed state-only exception |
+| [Wraith Burn crash follow-up](WRAITH-BURN-CRASH-FIX.md) | Matching inventory-event dumps, native register assumptions and revised blue FX route |
+| [Wraith Burn vulnerability](WRAITH-BURN-VULNERABILITY.md) | Experimental native fire/poison, private resistance evaluation, limits and live test |
+| [Wraith Burn damage research](WRAITH-BURN-DAMAGE-SEPARATION.md) | Native DoT identity, fire immunity, poison coupling and comparison of bypass scopes |
 | [Multi-equip](MULTI-SKILLS.md) | Purchased siblings and elemental conflicts |
 | [Defender repair](DEFENDER-REPAIR.md) | Scope, detection, cleanup, Awe and mortal conversions |
 | [Structural policy](DEFENDER-STRUCTURE.md) | Exact AI/class/tribe compatibility and appearance effects |

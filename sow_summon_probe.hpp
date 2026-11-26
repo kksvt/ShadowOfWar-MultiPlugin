@@ -21,6 +21,10 @@ using RequestFn = void(__fastcall*)(Address summon, Address overrideRecord,
     Address stats, Address actor, Address variables);
 using CountFormulaFn = float(__fastcall*)(Address variables, Address formula, Address other);
 using RoundCountFn = int(__fastcall*)(float value);
+// Optional policy for exact, player-owned mask-wight requests. Returning true
+// omits only that spawn request; the surrounding native action still runs.
+using RequestSuppression = bool(*)(Address, Address, Address, Address);
+inline RequestSuppression suppressRequest = nullptr;
 
 inline bool IsWightRequest(Address action, Address summon, Address stats, Address actor) {
     const auto actionName = ReadRecord(action);
@@ -67,9 +71,10 @@ inline void __fastcall ActionDetour(Address action, Address stats) {
 inline void __fastcall RequestDetour(Address summon, Address overrideRecord,
     Address stats, Address actor, Address variables) {
     auto original = PLH::FnCast(requestTrampoline, static_cast<RequestFn>(nullptr));
+    const bool wight = IsWightRequest(currentAction, summon, stats, actor);
+    if (wight && suppressRequest && suppressRequest(currentAction, summon, stats, actor)) return;
     const bool previous = boostCurrentRequest;
-    boostCurrentRequest = doubleWightsEnabled &&
-        IsWightRequest(currentAction, summon, stats, actor);
+    boostCurrentRequest = doubleWightsEnabled && wight;
     original(summon, overrideRecord, stats, actor, variables);
     boostCurrentRequest = previous;
 }

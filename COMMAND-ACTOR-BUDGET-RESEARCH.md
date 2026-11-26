@@ -1,5 +1,11 @@
 # Actor selection and missing captain stimuli
 
+Historical investigation. The [2026-11-19 engine AI limits report](ENGINE-AI-LIMITS.md)
+resolves the getter mapping, verifies native configuration validation and task
+grants, and establishes that selection/perception share actor+2BF8's allocated
+index. Read it for the current conclusions; the uncertainty below records what
+was known at the time of this earlier pass.
+
 This pass followed the native setter of actor+0x2F19. It changes the leading
 hypothesis from synchronized ranged-victim handling to actor selection/AI budget
 policy. No plugin or capture-script code was changed.

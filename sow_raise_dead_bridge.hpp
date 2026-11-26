@@ -13,6 +13,14 @@ namespace sow::raise_dead_bridge {
 using Getter = Address(__fastcall*)(Address);
 // 0x14015BD0C: optional context, caster stats, AOE record, flag.
 using CreateAOE = Address(__fastcall*)(Address, Address, Address, bool);
+// Optional area-effect substitution. The continuation retains this bridge's
+// cleanup/resurrection behavior; do not detour 15BD0C a second time.
+using CreationOverride = Address(*)(Address, Address, Address, bool, CreateAOE);
+inline CreationOverride creationOverride = nullptr;
+// Optional substitution of only this bridge's added resurrection request.
+// The continuation is the unhooked factory, not CreationNative: never repeat
+// mask cleanup or recurse through the outer creation override.
+inline CreationOverride extraCreationOverride = nullptr;
 inline std::unique_ptr<PLH::x64Detour> coreHook, creationHook;
 inline std::uint64_t coreTrampoline = 0, creationTrampoline = 0;
 inline std::atomic<bool> enabled{false}, installing{false};
@@ -31,13 +39,15 @@ inline bool IsNormal(const Record& r, unsigned level) {
     return r.Named(level == 0 ? "NecroAoE_Attack_Lvl1" : "NecroAoE_Attack_Lvl2");
 }
 inline bool IsGhost(const Record& r, unsigned level) {
-    return r.Named(level == 0 ? "NecroAoE_Attack_Lvl1_Ghosts" : "NecroAoE_Attack_Lvl2_Ghosts");
+    return r.Named(level == 0 ? "NecroAoE_Attack_Lvl1_Ghosts" : "NecroAoE_Attack_Lvl2_Ghosts") ||
+        r.Named(level == 0 ? "NecroAoE_Attack_Lvl1_Ghosts_Fear" : "NecroAoE_Attack_Lvl2_Ghosts_Fear");
 }
 
 inline Address ReadAOE(Address core) {
     const auto base = reinterpret_cast<Address>(GetModuleHandleW(nullptr));
     return core ? reinterpret_cast<Getter>(base + 0x56FE88)(core) : 0;
 }
+inline Getter aoeReader = &ReadAOE;
 
 
 inline Address __fastcall CoreDetour(Address root) {
@@ -50,7 +60,7 @@ inline Address __fastcall CoreDetour(Address root) {
         const bool normal = IsNormal(record, i);
         const bool ghost = IsGhost(record, i);
         if (!normal && !ghost) continue;
-        const auto aoe = ReadAOE(core);
+        const auto aoe = aoeReader(core);
         {
             std::lock_guard<std::mutex> lock(bindingMutex);
             auto& b = bindings[i];
@@ -92,7 +102,7 @@ inline Address FindResurrectionAOE(Address stats, Address cleanup) {
             !normalOwner.value || normalOwner.value != ghostOwner.value) return 0;
         const auto originalCore = PLH::FnCast(coreTrampoline, static_cast<Getter>(nullptr));
         const auto currentCore = originalCore(b.normalRoot);
-        if (!currentCore || currentCore != b.normalCore || ReadAOE(currentCore) != b.normalAOE)
+        if (!currentCore || currentCore != b.normalCore || aoeReader(currentCore) != b.normalAOE)
             return 0;
         // Both observed normal variants use this resurrection area effect.
         if (!ReadRecord(b.normalAOE).Named("PC_NecroAoE_Lvl1")) return 0;
@@ -101,7 +111,7 @@ inline Address FindResurrectionAOE(Address stats, Address cleanup) {
     return 0;
 }
 
-inline Address __fastcall CreationDetour(Address context, Address stats, Address aoe, bool flag) {
+inline Address __fastcall CreationNative(Address context, Address stats, Address aoe, bool flag) {
     const auto original = PLH::FnCast(creationTrampoline, static_cast<CreateAOE>(nullptr));
     if (adding || installing.load() || !enabled.load())
         return original(context, stats, aoe, flag);
@@ -112,16 +122,23 @@ inline Address __fastcall CreationDetour(Address context, Address stats, Address
     // resurrection AOE keeps the native caller's normal AOE handling intact.
     // If validation fails, leave the original request unchanged.
     if (extra && !cleanupOldGhosts.load()) {
-        const auto raised = original(context, stats, extra, flag);
+        const auto raised = extraCreationOverride ?
+            extraCreationOverride(context, stats, extra, flag, original) : original(context, stats, extra, flag);
         adding = false;
         return raised;
     }
     const auto result = original(context, stats, aoe, flag);
     if (result && extra) {
-        original(context, stats, extra, flag);
+        if (extraCreationOverride) extraCreationOverride(context, stats, extra, flag, original);
+        else original(context, stats, extra, flag);
     }
     adding = false;
     return result; // Preserve the original cleanup's return value.
+}
+
+inline Address __fastcall CreationDetour(Address context, Address stats, Address aoe, bool flag) {
+    return creationOverride ? creationOverride(context, stats, aoe, flag, &CreationNative) :
+        CreationNative(context, stats, aoe, flag);
 }
 
 // Call only when no game thread is executing these detours (e.g. shutdown).

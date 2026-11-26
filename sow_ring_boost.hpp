@@ -15,6 +15,13 @@ namespace sow::ring_boost {
 using LimitFn = int(__fastcall*)(Address);
 using RadiusFn = float(__fastcall*)(Address, float);
 using TickFn = void(__fastcall*)(Address, Address, Address, Address);
+// Optional scoped effect processing, sharing the existing native tick detour.
+using TickOverride = void(*)(Address, Address, Address, Address, TickFn);
+inline TickOverride tickOverride = nullptr;
+// Optional post-processing of an already evaluated native radius. Callbacks
+// must restrict their answer to their own validated per-thread tick scope.
+using RadiusOverride = float(*)(Address, float, float);
+inline RadiusOverride radiusOverride = nullptr;
 using ProcessFn = int(__fastcall*)(Address, Address, Address, Address);
 inline std::unique_ptr<PLH::x64Detour> limitHook, radiusHook, tickHook;
 inline std::unique_ptr<PLH::x64Detour> processHook;
@@ -146,8 +153,9 @@ inline float __fastcall RadiusDetour(Address tick, float time) {
     const float value = original(tick, time);
     // Match the ring's existing 2x radius for ordinary ticks selected under a
     // Bigger attack or a validated ring+mask cast. Bigger ticks stay unchanged.
-    const float applied = scope.tick == tick && scope.contextBaseLimit &&
+    float applied = scope.tick == tick && scope.contextBaseLimit &&
         std::isfinite(value) && value > 0.0f ? value * 2.0f : value;
+    if (radiusOverride) applied = radiusOverride(tick, time, applied);
     if (scope.capture && scope.tick == tick) scope.radius = applied;
     return applied;
 }
@@ -199,7 +207,8 @@ inline void __fastcall TickDetour(Address aoe, Address tick, Address position, A
         rootName = ReadRecord(root);
         ring = HasRingBonus(stats.value);
     }
-    original(aoe, tick, position, context);
+    if (tickOverride) tickOverride(aoe, tick, position, context, original);
+    else original(aoe, tick, position, context);
     if (scope.capture)
         Log("[RaiseAudit] tick=%s active=%s ring=%u contextBase=%d limit=%d->%d reads=%u "
             "radius=%.1f passes=%u candidates=%u dead=%u missingObject=%u blocked=%u "

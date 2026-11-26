@@ -116,9 +116,7 @@ inline std::array<std::atomic<Address>,maxOrders> rallyActors{};
 inline void StopRally();
 inline bool requireStealthKey = true, diagnostics = true, aiming = false;
 inline bool consoleOutput = true;
-inline bool crowdTrace=false;
 inline bool traceNativeCommandEnds=false;
-inline std::atomic<ULONGLONG> nextCrowdTrace{0};
 inline std::atomic<bool> crowdCommandsActive{false};
 inline std::atomic<unsigned long long> crowdBatch{0};
 inline thread_local bool updating = false;
@@ -143,8 +141,6 @@ inline std::array<Binding, 16> outlined{};
 inline std::array<Active,maxOrders> orders{};
 inline bool(*stallObserver)(std::size_t,ULONGLONG,Address)=nullptr;
 inline void(*stallTick)(ULONGLONG)=nullptr;
-inline void(*orderAuditTick)(ULONGLONG)=nullptr;
-inline void(*activationAuditTick)(ULONGLONG)=nullptr;
 inline void(*stallShutdown)()=nullptr;
 struct Preview { Binding unit; bool owns = false, nativeWants = false; };
 inline Preview preview;
@@ -565,74 +561,6 @@ inline void OnDamageCalculation(Address source, Address target, float damage, Ad
         damage,int(phase),record.nameComplete ? record.name.data() : "<unavailable>");
     Log(message,source,target);
 }
-// Read-only observer of the already-hooked 3778D4 play update. Stage entries
-// contain weak live stats pointers; never infer ownership from the circle target.
-struct CrowdStages {
-    std::array<Address,256> stats{};std::size_t count=0;
-    unsigned stages=0;bool complete=false;
-};
-inline CrowdStages ReadCrowdStages(Address group) {
-    CrowdStages result;const auto sentinel=group+8;
-    auto node=At<Address>(group,0x10);
-    for(unsigned n=0;node.readable && node.value && node.value!=sentinel && n<16;++n) {
-        const auto count=At<unsigned>(node.value,0x10);
-        if(!count.readable || !count.value || count.value>16)return result;
-        ++result.stages;
-        for(unsigned i=0;i<count.value;++i) {
-            const auto stats=At<Address>(node.value,0x38+Address(i)*0x90);
-            if(!stats.readable)return result;
-            result.stats[result.count++]=stats.value;
-        }
-        node=At<Address>(node.value,8);
-    }
-    result.complete=node.readable && node.value==sentinel;
-    return result;
-}
-inline void ObserveCommandPlay(Address group,Address circle,Address) {
-    if(!crowdTrace || !crowdCommandsActive.load())return;
-    const auto now=GetTickCount64();auto deadline=nextCrowdTrace.load();
-    if(now<deadline)return;
-    // Native 37D840/3778D4 identify circle+38 as target stats; +28 is its actor.
-    const auto targetStats=At<Address>(circle,0x38);
-    const auto targetActor=At<Address>(targetStats.value,0x28);
-    if(!targetStats.readable || !targetActor.readable || !Live({targetActor.value,targetStats.value}))return;
-    bool relevant=false;
-    for(const auto& signal:orderSignals)
-        if(signal.actor.load() && !signal.destroyed.load() && signal.target.load()==targetActor.value){relevant=true;break;}
-    if(!relevant || !nextCrowdTrace.compare_exchange_strong(deadline,now+1000))return;
-    const auto selected=ReadCrowdStages(group);
-    const auto play=At<Address>(group,0x20);const auto phase=At<std::uint8_t>(group,0x28);
-    const auto population=At<unsigned>(circle,0x1F4);
-    const auto record=ReadRecord(play.value);
-    unsigned issued=0,assigned=0,attacking=0,close=0,shown=0;
-    std::array<std::array<char,512>,4> details{};
-    for(const auto& signal:orderSignals) {
-        const auto actor=signal.actor.load(),stats=signal.stats.load();
-        if(!actor || signal.destroyed.load() || signal.target.load()!=targetActor.value || !Live({actor,stats}))continue;
-        ++issued;bool slot=false;
-        for(std::size_t i=0;i<selected.count;++i)if(selected.stats[i]==stats){slot=true;break;}
-        if(slot)++assigned;
-        const auto attack=At<Address>(stats,0xE0);
-        if(attack.readable && attack.value)++attacking;
-        const float distance=std::sqrt(DistanceSquared(actor,targetActor.value))*.01f;
-        if(distance<=4.f)++close;
-        if(shown<details.size()) {
-            const auto name=ReadRecord(attack.value);
-            std::snprintf(details[shown++].data(),details[0].size(),
-                "crowd unit=%p assigned=%d distanceM=%.2f attack=%s attackRead=%d",
-                reinterpret_cast<void*>(actor),slot,distance,
-                name.nameComplete?name.name.data():"<none/unavailable>",attack.readable);
-        }
-    }
-    char message[768]{};
-    std::snprintf(message,sizeof(message),
-        "crowd tick=%llu circle=%p group=%p play=%s phase=%u phaseRead=%d population=%u populationRead=%d stages=%u stageReadComplete=%d issued=%u assigned=%u attackRecords=%u within4m=%u shown=%u",
-        static_cast<unsigned long long>(now),reinterpret_cast<void*>(circle),reinterpret_cast<void*>(group),
-        record.nameComplete?record.name.data():"<none/unavailable>",unsigned(phase.value),phase.readable,
-        population.value,population.readable,selected.stages,selected.complete,issued,assigned,attacking,close,shown);
-    Log(message,0,targetActor.value,true);
-    for(unsigned i=0;i<shown;++i)Log(details[i].data(),0,targetActor.value,true);
-}
 inline void AdvanceUnit(std::size_t slot, ULONGLONG now, Address player) {
     auto& active=orders[slot]; auto& signal=orderSignals[slot];
     if (!active.unit.actor) return;
@@ -700,9 +628,7 @@ inline void AdvanceUnit(std::size_t slot, ULONGLONG now, Address player) {
     TraceCommand(active,now,current,slot==0);
 }
 inline void Advance(ULONGLONG now,Address player) {
-    if(activationAuditTick)activationAuditTick(now);
     if(stallTick)stallTick(now);
-    if(orderAuditTick)orderAuditTick(now);
     const auto before=OrderCount();
     for(std::size_t i=0;i<orders.size();++i)AdvanceUnit(i,now,player);
     if(before && !OrderCount()) {crowdCommandsActive=false;DestroyMarker(orderMarker);Log("group command finished");}
@@ -770,7 +696,7 @@ inline void RequestTarget(Address player, ULONGLONG now, const Binding& target) 
     char message[200]{};
     std::snprintf(message,sizeof(message),"group command nearby=%zu issued=%zu pending=%zu playerRadius=30m targetRadius=40m",nearby.count,issued,pending);
     Log(message,0,target.actor);
-    crowdCommandsActive=OrderCount()!=0;nextCrowdTrace=0;
+    crowdCommandsActive=OrderCount()!=0;
     if(OrderCount()) {
         if(previewMarker && PreviewTarget().actor==target.actor) {
             DestroyMarker(orderMarker);orderMarker=previewMarker;previewMarker=0;
@@ -921,7 +847,6 @@ inline void __fastcall UpdateDetour(Address first, Address actorReference, Addre
     updating = false;
 }
 inline bool Remove() {
-    if(grunt_aggression::playObserver==&ObserveCommandPlay)grunt_aggression::playObserver=nullptr;
     // Clear while the outline trampoline is still allocated. Caller quiesces threads.
     if(stallShutdown)stallShutdown();
     ClearPreview(); aiming = false; Release(); StopRally();
@@ -939,7 +864,7 @@ inline bool Remove() {
 }
 inline bool Install(int key = VK_F6, bool log = true, bool requireHeldStealthKey = true,
     int stealth = VK_LSHIFT, bool printToConsole = true, int rally = VK_F5) {
-    if (buffHook || outlineHook || updateHook || cleanupHook || siegeGate.memory || grunt_command_probe::buffHook || key < 1 || key > 255 ||
+    if (buffHook || outlineHook || updateHook || cleanupHook || siegeGate.memory || key < 1 || key > 255 ||
         stealth < 1 || stealth > 255 || key == stealth || rally<1 || rally>255 || rally==key || rally==stealth) return false;
     commandKey = key; diagnostics = log; consoleOutput = printToConsole;
     requireStealthKey = requireHeldStealthKey;
@@ -972,12 +897,8 @@ inline bool Install(int key = VK_F6, bool log = true, bool requireHeldStealthKey
     if (!outlineHook->hook()) { outlineHook.reset(); updateHook.reset(); Remove(); Log("outline hook FAILED"); return false; }
     native.outline = PLH::FnCast(outlineTrampoline, static_cast<OutlineFn>(nullptr));
     if (!updateHook->hook()) { updateHook.reset(); Remove(); Log("update hook FAILED"); return false; }
-    nextCrowdTrace=0;
-    if(crowdTrace && grunt_aggression::updateHook) {
-        grunt_aggression::playObserver=&ObserveCommandPlay;
-        Log("crowd trace enabled; read-only play snapshots at most once per second",0,0,true);
-    } else if(crowdTrace) Log("crowd trace unavailable: aggression update hook is inactive",0,0,true);
     Log("v10.2 installed; immediate all-grunt attack dispatch restored; Olog rally and follower markers");
     return true;
 }
 } // namespace sow::grunt_command
+

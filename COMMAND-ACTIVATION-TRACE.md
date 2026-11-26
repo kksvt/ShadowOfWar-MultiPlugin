@@ -1,3 +1,5 @@
+> Historical research: observation hooks and the runtime switch were retired in v10.61. The native findings below remain evidence; installation instructions apply only to older builds.
+
 # v10.23 command-target activation diagnostic
 
 Source package: rebuild and restart the game. Target priority is enabled;

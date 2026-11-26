@@ -23,6 +23,11 @@ These labels do not imply formal verification of another knowledge corpus.
 
 ## Combat-stat snapshots
 
+For current AI capacity findings, see [Engine AI limits](ENGINE-AI-LIMITS.md).
+The verified 256-slot subsystem is shared by selection and perception indexing;
+it is distinct from configured population quotas and rotating task grants.
+Actor+`0x2F1C` is a 16-bit task mask, including DynamicGoto at bit 8.
+
 | Stats offset | Read as | Meaning |
 | --- | --- | --- |
 | `+0x28` | Actor pointer | Bidirectional association with actor `+0x26A8` |

@@ -176,6 +176,8 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="sow_cheat_death.hpp" />
+    <ClInclude Include="sow_close_command_attack.hpp" />
     <ClInclude Include="sow_command_activation_trace.hpp" />
     <ClInclude Include="sow_command_gate.hpp" />
     <ClInclude Include="sow_command_los.hpp" />
@@ -202,6 +204,7 @@
     <ClInclude Include="sow_defender_structure_policy.hpp" />
     <ClInclude Include="sow_defender_trait_policy.hpp" />
     <ClInclude Include="sow_defender_vulnerability_policy.hpp" />
+    <ClInclude Include="sow_elven_light_brand.hpp" />
     <ClInclude Include="sow_entities.hpp" />
     <ClInclude Include="sow_gear_resurrection.hpp" />
     <ClInclude Include="sow_grunt_aggression.hpp" />
@@ -211,12 +214,21 @@
     <ClInclude Include="sow_multi_skills.hpp" />
     <ClInclude Include="sow_multi_skill_data.hpp" />
     <ClInclude Include="sow_near_attack_gate.hpp" />
+    <ClInclude Include="sow_query_gateway.hpp" />
     <ClInclude Include="sow_raise_dead_bridge.hpp" />
     <ClInclude Include="sow_resurrection_weapons.hpp" />
     <ClInclude Include="sow_ring_boost.hpp" />
     <ClInclude Include="sow_ring_might.hpp" />
     <ClInclude Include="sow_summon_probe.hpp" />
     <ClInclude Include="sow_uruk_export.hpp" />
+    <ClInclude Include="sow_wraith_burn.hpp" />
+    <ClInclude Include="sow_wraith_burn_audit.hpp" />
+    <ClInclude Include="sow_wraith_burn_blue.hpp" />
+    <ClInclude Include="sow_wraith_burn_cast.hpp" />
+    <ClInclude Include="sow_wraith_burn_finishers.hpp" />
+    <ClInclude Include="sow_wraith_burn_fx_probe.hpp" />
+    <ClInclude Include="sow_wraith_burn_visuals.hpp" />
+    <ClInclude Include="sow_wraith_burn_vulnerability.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
