@@ -86,3 +86,43 @@ prove that its abandoned chain animation, placement, collision and cleanup are
 fully functional in the current game. In particular, diagnostics do not prove
 a visible binding or which skills win native attack selection. Report what the
 stun actually does, whether chains appear, and whether enemies are released.
+
+## Follow-up: what the chain is configured to do
+
+The user observed a chain from a stunned Orc to the ground where Talion cast
+Wraith Stun. The native records explain that placement: PC_CreateNazgulTwinsTrap
+creates the anchor at the attack source. Its recoil node
+Nazgul_AnchorTrap_TriggerBeam selects Trap_Nazgul_TriggerAnchorBeam (or the
+NonMelee variant). Both attacks apply Trap_NazgulTwins_AnchorBeam_Active and
+use the looping trap_anchorbeam_loop.fxp melee effect, with SetTargetObject=1.
+
+The buff list has three entries (all EvalChance=0, so their raw chance fields
+are not evidence of a random proc):
+
+| Buff | Configured function |
+| --- | --- |
+| Trap_NazgulTwin_AnchorTrap_Active | 0.25-second chained flag, guarded by native NazgulTwinChained |
+| Trap_NazgulTwin_AnchorTrap_Active_FX | Conditional chain presentation, using the chained flag |
+| Trap_NazgulTwin_PlayerTrap_Active | Orc-only, five-second buff; chained flag and Stunned combat-state flag; also guarded by NazgulTwinChained |
+
+The Orc-only entry excludes an already-present copy. Its duration comes from
+_StructuresCombatStatValueOption:#3690 (RawValue=5). The attack data structures
+#14355 and #5138 have no DamageFormula; their attack Category lists are empty.
+There is no configured extra damage or elemental effect in that attachment
+attack. Separate KillSelf/DestroyAfterTime records use an instakill formula,
+but the cleanup AOE filters for the RingwraithCape_ChainTrap_DestroyAfterTime
+item. Their names and formula do not establish bonus damage to the chained Orc.
+
+This is evidence of an intended temporary stun/control bonus, not merely an
+unreferenced cosmetic asset. It does not yet prove an actual movement clamp,
+an improvement over ordinary Wraith Stun, or a full five seconds of gameplay
+effect: the native NazgulTwinChained predicate may terminate the buffs early,
+and its implementation has not been resolved in this follow-up. LimitRawMoveMag
+is -1 rather than an explicit zero movement limit. A visible beam alone is not
+proof that the Orc-only stun buff remains active. A useful test is to stun an
+isolated Orc, move away without hitting it again, and observe whether it can
+recover, move or attack while the chain is still visible.
+
+The user confirmed the General buffs and a successful Stormbringer transformation.
+That confirms the transformation occurred; it does not independently verify
+each new Stormbringer reward or its persistence.
