@@ -18,7 +18,8 @@ is in hooks.cpp; changing it requires rebuilding and restarting the game.
 | Multi-equip | Selecting purchased upgrades preserves already-equipped purchased siblings |
 | Wraith Burn | Y + Raise Dead; native animation/timing; modified mask casts omit summons/cleanup; native fire/poison with private blue palette; temporary all-source elemental vulnerability; configurable radii (6.5/9 m) |
 | Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; temporarily disabled in current configuration |
-| Empress / General mask buffs | User-confirmed free chains and General curse rewards; optional Empress spectral chain-trap restoration is a gameplay trial |
+| Fell Rider | Non-damaging Elven Light beast domination; nearby allied beast deaths grant full Wrath for graugs/drakes or 20 for other beasts, with native meter pulse; configurable +50% nearby-beast damage with optional additive stacking and console tuning (default 20m). Ghul/spider conversion and latest additions need testing. See [Fell Rider](FELL-RIDER.md). |
+| Empress / General mask buffs | Free chains and General curse rewards; Empress Brutalize-kill slow motion, execution Elf-shot recovery and Fell Rider spider/ghul summons await gameplay testing. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Empress chain traps remain disabled. |
 | Army orders (experimental) | User-confirmed Warchief/Overlord orders and expanded reinforcements; configurable additional slots, default six; expanded mission save/reload remains unverified |
 | Nemesis mission diagnostic | Optional lifecycle observation and transition-only generation gate/activity summaries; background-written file readable during play; cancellation cause still under investigation |
 | Automatic Nemesis missions (experimental) | Ordinary target five, budget two; user-confirmed generation; maintenance-driven attempts every 15s, native empty cooldown-table repair; v10.75 adds scoped absent-position cleanup protection, awaiting travel test |
@@ -156,3 +157,6 @@ and can retain the working features.
 Source packages contain no game executable or extracted full database.
 Diagnostic research notes can include example process addresses; these are not
 stable offsets. These docs assign no license to code or dependencies.
+
+[DLC bonus catalogue](DLC-BONUS-CATALOG.md) lists researched Galadriel/Baranor
+gear effects, reused main-game mechanics and uncertain/dormant records.

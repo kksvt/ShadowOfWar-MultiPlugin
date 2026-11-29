@@ -1,30 +1,24 @@
-v10.95 / Forced transformation status at death
+v10.102 / Empress execution Elf-shot recovery
 
-Complete current source package. Rebuild x64 C++20 and restart.
-Updated headers: sow_debug_commands.hpp, sow_forced_return_rewards.hpp.
-Expected startup: [SoWDebug] v12 installed.
-All existing archive and local-project configuration values are preserved.
-Previous Empress trial, personality spawning and runtime chance commands remain.
+Complete current source package. Rebuild x64 C++20, restart and re-equip Empress.
+Expected startup: [MaskAttackRewards] v4. All prior/local settings retained.
+Only sow-plugin-current.zip updated. No DLL deployment or live-game writes.
 
-With forceCheatDeath active, death-status messages show member, current/requested
-role, personality, class, result and reason. After native marking confirms the
-scar/pending flag, the existing reward preparation reports eligible-and-queued
-or transformation-rejected with its rejection stage. Rejected decisions under
-explicit chance control say not-marked, not an eligibility success. Unsupported
-forcing, unconfirmed marks, scar-only and unmapped title-only cases are distinct.
+empressExecutionElfshot=3: restore three Elf-shot on a successful execution hit
+against an enemy while Empress is equipped. A kill is not required. Zero disables
+the bonus; also requires buffMaskOfTheEmpress=true. The native ammo cap and HUD
+feedback remain. It stacks with an equipped sword's separate recovery bonus.
+No rewards for misses, allies, other masks, ordinary attacks or the later kill
+event. Empress invisibility stays removed; Brutalize slowdown/free chains remain.
 
-Stormbringer full-prerequisite failures include a bounded read-only marker hint:
-missing Professional1/Twisted2 or excluded Deranged/SpecialButterfly when known;
-other failures remain explicitly unidentified. No eligibility bypass or extra
-native eligibility/picker calls are added. Queued is not a guaranteed ambush.
-Messages appear in the plugin console independently of general CD diagnostics;
-existing optional file logging also receives them. No new HUD notification.
+The sword donor's native execution categories/resource type are reused. A pure
+native +1 ammo resource with the configured count avoids changing sword variables,
+registering duplicate procs or adding formula hooks. Resource API signature checked.
+No additional detours. Native grant count, cap and UI path traced in IDA.
 
-31 transformation regressions and new report/status tests pass, including
-deduplication, rejected marks/rolls, nested report restoration and marker bounds.
-Console personality/chance/real-gateway regressions pass. Full hooks C++20
-/W4 /WX checks pass with normal and optional rage recovery settings.
-Gameplay output remains to be verified.
-
-See DEBUG-CONSOLE.md and VALIDATION.md. Only this current ZIP is updated.
-No DLL deployment or extra versioned archive.
+Policy and real native resource ABI tests pass for default/custom/disabled amounts,
+misses/allies, unavailable resources and recursion. Previous slowdown/summon/shared
+event and General/Empress/Fell Rider regressions pass. Full-hooks C++20 /W4 /WX
+checks pass normally and with optional rage recovery. Gameplay recovery test pending.
+User reports the previous Brutalize slowdown working.
+See MASK-ATTACK-REWARDS.md, MASK-BUFFS.md and VALIDATION.md.

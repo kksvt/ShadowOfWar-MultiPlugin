@@ -1,10 +1,22 @@
-# Empress and General mask additions — v10.93
+# Empress and General mask additions — v10.102
 
 The prior Empress/glaive/Elven Light effects are user-tested. The General melee
 retaliation and curse-Might additions were also reported working by the user.
-The new Empress chain-trap restoration remains a gameplay trial. Requires
+The Empress chain-trap trial is disabled after unreliable results. The new
+Brutalize-kill slowdown was reported working by the user. Execution Elf-shot
+recovery is the new addition awaiting gameplay testing. Requires
 the inspected Windows x64 build and the existing shared
 equipment/area-effect infrastructure. No DLL or game data is included.
+
+`empressBrutalizeSlowMo=true` applies the native slowdown buff after an enemy
+Brutalize kill while Empress is equipped. All added stealth/execution Vanish
+triggers and the old invisibility option are removed. Free chains and General
+effects remain. See [mask attack rewards](MASK-ATTACK-REWARDS.md), including the
+native slowdown's AI-detection protection and gameplay test.
+
+`empressExecutionElfshot=3` also restores three Elf-shot on successful execution
+hits, capped by native capacity; zero disables it. It stacks with sword recovery
+and requires `buffMaskOfTheEmpress=true`. See the same guide for native evidence.
 
 ## Behavior and configuration
 

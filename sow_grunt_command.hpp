@@ -788,8 +788,11 @@ inline void RequestRally(Address player,ULONGLONG now) {
     Log(message,0,player);
 }
 inline void Request(Address player, ULONGLONG now) { RequestTarget(player, now, Target()); }
+inline void(*onStatsObserved)(Address)=nullptr;
+inline void(*onActorCleanup)(Address)=nullptr;
 inline void __fastcall BuffDetour(Address buff, Address stats, Address context) {
     PLH::FnCast(buffTrampoline, static_cast<BuffFn>(nullptr))(buff, stats, context);
+    if(onStatsObserved)onStatsObserved(stats);
     Observe(Bind(At<Address>(stats, 0x28).value));
     ObserveEnemy(Bind(At<Address>(stats, 0x28).value));
 }
@@ -809,6 +812,7 @@ inline void ForgetActor(Address actor) {
     for (auto& entry : enemies) if (entry.actor == actor) entry = {};
 }
 inline void __fastcall CleanupDetour(Address actor) {
+    if(onActorCleanup)onActorCleanup(actor);
     ForgetActor(actor);
     PLH::FnCast(cleanupTrampoline, static_cast<CleanupFn>(nullptr))(actor);
 }

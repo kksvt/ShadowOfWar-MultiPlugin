@@ -33,6 +33,9 @@
 #include "sow_cheat_death_recovery.hpp"
 #include "sow_mask_buffs.hpp"
 #include "sow_empress_chains.hpp"
+#include "sow_fell_rider.hpp"
+#include "sow_fell_rider_rewards.hpp"
+#include "sow_mask_attack_rewards.hpp"
 #include "sow_army_orders.hpp"
 #include "sow_nemesis_mission_audit.hpp"
 #include "sow_nemesis_generation.hpp"
@@ -80,8 +83,19 @@ constexpr bool repeatSpecialDeathScars = true;
 constexpr bool cheatDeathDiagnostics = true;
 constexpr bool fixPlagueBringerHood = true; // Preserve native role hood against the poison scar's empty helmet.
 constexpr bool buffStormbringerNecromancy = true; // Future Stormbringer transformations: cursed skin + full necromancy.
-constexpr bool restoreEmpressChainTraps = false; // Trial: native Wraith Stun chain anchors alongside ordinary Empress bonuses.
+constexpr bool restoreEmpressChainTraps = false; // Disabled after the unreliable chain-trap trial.
 constexpr bool empressChainDiagnostics = true; // Equip/first-path messages only; no per-frame logging.
+constexpr bool fellRiderBeastDomination = true; // Elven Light converts standard beasts instead of damaging them.
+constexpr bool fellRiderBeastBonuses = true;
+constexpr float fellRiderNearbyDamagePercent = 50.0f;
+constexpr float fellRiderBeastRangeMetres = 20.0f; // Death rewards and living-beast damage aura.
+constexpr float fellRiderSmallBeastWrath = 20.0f; // Graug/drake deaths fill the native meter.
+constexpr bool fellRiderStackDamage = false; // Add the configured percentage per nearby living beast.
+constexpr bool fellRiderWrathFeedback = true; // Native Wrath-meter pulse after an actual gain.
+constexpr bool fellRiderAttackSummons = true; // Spiders on stealth hits, ghuls on execution hits.
+constexpr bool empressBrutalizeSlowMo = true; // Native slowdown after a Brutalize kill; no extra invisibility.
+constexpr unsigned empressExecutionElfshot = 3; // Per successful execution hit; 0 disables this bonus.
+constexpr bool fellRiderDiagnostics = true; // Trial: confirm each native beast conversion.
 constexpr bool elvenLightBrandDiagnostics = false; // Completed and user-confirmed; diagnostics available when needed.
 constexpr bool buffMaskOfTheEmpress = true; // Free Chain of Shadows, Wraith Execution and Wraith Chain Focus costs.
 constexpr bool buffMaskOfTheGeneral = true; // Curse explosions on glaive hits and plain Elven Light.
@@ -182,6 +196,7 @@ float __fastcall DamageDetour(__int64 context, __int64 a2, char a3, bool* a4) {
     }
     else if (hit.ShouldBoostWight(damage)) damage *= wightDamageMultiplier;
     else if (hit.ShouldBoost(damage, includeOlogs)) damage *= gruntDamageMultiplier;
+    if (!suppressDamage) damage = sow::fell_rider_rewards::Damage(hit.source.stats,damage);
     // A non-attacking Overlord never appears as a source. Observe registered
     // targets too, without changing their incoming damage or AI behavior.
     if(defenderRepairDiagnostics && positiveNativeDamage &&
@@ -370,6 +385,12 @@ void InitHooks() {
     }
     if(!sow::mask_buffs::Install(buffMaskOfTheEmpress,buffMaskOfTheGeneral,maskBuffDiagnostics))
         sow::console::Puts("[MaskBuffs] install failed; native mask behavior retained");
+    if(!sow::fell_rider::Install(base,fellRiderBeastDomination || fellRiderBeastBonuses || fellRiderAttackSummons,fellRiderDiagnostics,fellRiderBeastDomination))
+        sow::console::Puts("[FellRider] trial install failed; native Elven Light retained");
+    if(!sow::fell_rider_rewards::Install(base,{fellRiderBeastBonuses,fellRiderNearbyDamagePercent,fellRiderBeastRangeMetres,fellRiderSmallBeastWrath,fellRiderStackDamage,fellRiderWrathFeedback},fellRiderDiagnostics))
+        sow::console::Puts("[FellRiderRewards] install failed; beast bonuses unavailable");
+    if(!sow::mask_attack_rewards::Install(base,{fellRiderAttackSummons,empressBrutalizeSlowMo && buffMaskOfTheEmpress,buffMaskOfTheEmpress?empressExecutionElfshot:0},maskBuffDiagnostics))
+        sow::console::Puts("[MaskAttackRewards] install failed; existing mask bonuses retained");
     if(!sow::empress_chains::Install(base,restoreEmpressChainTraps && buffMaskOfTheEmpress,empressChainDiagnostics))
         sow::console::Puts("[EmpressChains] trial install failed; existing mask bonuses retained");
     if(!sow::army_orders::Install({enableArmyLeaderCommands,missionAmbusherLimit,armyOrderDiagnostics}))
@@ -398,6 +419,9 @@ void RemoveHooks() {
     const bool missionAudit = sow::mission_audit::Remove();
     const bool armyOrders = sow::army_orders::Remove();
     const bool empressChains = sow::empress_chains::Remove();
+    const bool maskAttackRewards = sow::mask_attack_rewards::Remove();
+    const bool fellRiderRewards = sow::fell_rider_rewards::Remove();
+    const bool fellRider = sow::fell_rider::Remove();
     const bool masks = sow::mask_buffs::Remove();
     const bool cheatDeathRecovery = sow::cheat_death_recovery::Remove();
     const bool plagueHood = sow::plague_hood::Remove();
@@ -431,7 +455,7 @@ void RemoveHooks() {
     const bool bridge = sow::raise_dead_bridge::Remove();
     const bool summon = sow::summon_probe::Remove();
     const bool damage = RemoveDamageHook();
-    g_pluginHooksRemoved = traitGrowth && recruitLevels && debugCommands && missionGeneration && missionAudit && armyOrders && empressChains && masks && cheatDeathRecovery && stormbringer && plagueHood && cheatDeath && elvenBrand && wraithAudit && wraithBlue && wraithFxProbe && wraithFinishers && wraithVulnerability && wraithBurn && spawnAudit && normalization && morale && fleeTrace && defenderRepair && skills && targetPriority && targetCooldown && closeAttack && command && gear && aggression && weapons && might && ring && bridge && summon && damage;
+    g_pluginHooksRemoved = traitGrowth && recruitLevels && debugCommands && missionGeneration && missionAudit && armyOrders && empressChains && maskAttackRewards && masks && fellRiderRewards && fellRider && cheatDeathRecovery && stormbringer && plagueHood && cheatDeath && elvenBrand && wraithAudit && wraithBlue && wraithFxProbe && wraithFinishers && wraithVulnerability && wraithBurn && spawnAudit && normalization && morale && fleeTrace && defenderRepair && skills && targetPriority && targetCooldown && closeAttack && command && gear && aggression && weapons && might && ring && bridge && summon && damage;
     const bool consoleStopped=sow::console::Remove();
     g_pluginHooksRemoved=g_pluginHooksRemoved && consoleStopped;
     if (g_pluginHooksRemoved) g_pluginHooksInstalled = false;

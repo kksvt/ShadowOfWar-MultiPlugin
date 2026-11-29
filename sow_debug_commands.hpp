@@ -3,6 +3,7 @@
 #include "sow_nemesis_generation.hpp"
 #include "sow_console_inspect.hpp"
 #include "sow_forced_return_rewards.hpp"
+#include "sow_fell_rider_rewards.hpp"
 #include <thread>
 #include <string>
 #include <sstream>
@@ -371,7 +372,24 @@ inline void Execute(const std::string& line){
     std::istringstream stream(line);std::vector<std::string> args;std::string token;
     while(stream>>token){if(args.size()==4){Print("too many arguments");return;}args.push_back(token);}
     if(args.empty())return;const auto& cmd=args[0];
-    if(cmd=="help"){Print("revealIntel [all]; listAmbushes [page]; listCheatDeath [page]; spawnCaptain <Role> [orc|olog] [Personality]; forceCheatDeath <Scar|Role> [Role]; forceCheatDeath off; listTitles [filter|-] [page]; listScars [filter|-] [page]; listPersonalities [filter|-] [page]; cheatDeathChance <-1|0..100>; forgeChance <0..100>; status");return;}
+    if(cmd=="help"){Print("revealIntel [all]; listAmbushes [page]; listCheatDeath [page]; spawnCaptain <Role> [orc|olog] [Personality]; forceCheatDeath <Scar|Role> [Role]; forceCheatDeath off; listTitles [filter|-] [page]; listScars [filter|-] [page]; listPersonalities [filter|-] [page]; cheatDeathChance <-1|0..100>; forgeChance <0..100>; fellRiderDamage <0..10000>; fellRiderStacking <on|off>; fellRiderStatus; status");return;}
+    if(cmd=="fellRiderStatus" || cmd=="fellRiderDamage" || cmd=="fellRiderStacking"){
+        namespace fr=fell_rider_rewards;
+        if(cmd=="fellRiderStatus"){
+            if(args.size()!=1){Print("syntax: fellRiderStatus");return;}
+        }else if(cmd=="fellRiderDamage"){
+            try{if(args.size()!=2)throw 1;std::size_t end=0;const float value=std::stof(args[1],&end);
+                if(end!=args[1].size() || !std::isfinite(value)||value<0||value>10000)throw 1;
+                if(!fr::SetDamagePercent(value)){Print("Fell Rider beast bonuses unavailable; damage unchanged");return;}
+            }catch(...){Print("syntax: fellRiderDamage <0..10000>; percentage, 0 disables damage bonus");return;}
+        }else{
+            if(args.size()!=2 || (args[1]!="on" && args[1]!="off")){Print("syntax: fellRiderStacking <on|off>");return;}
+            if(!fr::SetStackDamage(args[1]=="on")){Print("Fell Rider beast bonuses unavailable; stacking unchanged");return;}
+        }
+        Print("Fell Rider bonuses=%s damage=+%.2f%% stacking=%s (%s); radius=%.1fm; session changes reset on restart",
+            fr::installed&&fr::config.enabled?"installed":"unavailable",fr::damagePercent.load(),fr::stackDamage.load()?"on":"off",
+            fr::stackDamage.load()?"additive per nearby living beast":"one bonus",fr::config.rangeMetres);return;
+    }
     if(cmd=="revealIntel"){
         if(args.size()>2 || (args.size()==2 && args[1]!="all")){Print("syntax: revealIntel [all]; default is current region");return;}
         console_inspect::Reveal(args.size()==2);return;
@@ -543,6 +561,6 @@ inline bool Install(){
     if(!returns::Install(image))Print("native special-return reward service unavailable: signature/hook check failed; ordinary console commands remain available");
     stopping.store(false);installed=true;
     try{reader=std::thread(&InputLoop);}catch(...){Remove();return false;}
-    Print("v12 installed; forced-return death status; spawn personality/catalog + runtime Cheat Death chance; native special-return rewards; type help; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
+    Print("v13 installed; Fell Rider damage/stacking commands; forced-return death status; type help; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
 }
 } // namespace sow::debug_commands

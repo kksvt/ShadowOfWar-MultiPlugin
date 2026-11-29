@@ -2,6 +2,60 @@
 
 ## Prepared changes awaiting gameplay testing
 
+- V10.102 adds configurable Empress Elf-shot recovery on successful execution
+  hits, default three. Unit/native-ABI fixtures cover amounts, disable, misses,
+  allies, missing resources and recursion. Previous slowdown/summon/shared-event
+  tests and normal/optional rage full-hooks C++20 /W4 /WX checks pass. Native
+  resource type/count and capacity clamp were traced in IDA. Actual Elf-shot
+  recovery awaits gameplay testing; user reports Empress slowdown working.
+
+- V10.101 replaces Empress's remaining Vanish with native slow motion after a
+  Brutalize kill. Fixtures cover standing/aerial/ledge kill categories, no rewards
+  for hits or ordinary stealth/execution kills, actual native kill dispatch and
+  unchanged Fell Rider summons. Earlier regressions and both full-hooks C++20
+  /W4 /WX builds pass. The native slowdown has a ten-second buff and prevents new
+  AI detection; timing, Talion mode compatibility and exit need gameplay testing.
+
+- V10.100 removes Empress execution-triggered Vanish, retaining stealth-hit
+  Vanish and both Fell Rider summon triggers. The execution exclusion and
+  prior native/shared-provider regressions pass, as do normal/optional rage
+  full-hooks C++20 /W4 /WX checks. The DLC bonus catalogue is research only;
+  it enables no additional bonuses.
+
+- V10.99 adds Fell Rider stealth-hit spider / execution-hit ghul summons and
+  Empress native Vanish on both hit types. New fixtures verify equipment and
+  hit/category scope, countered/miss/ally exclusions, recursion and actual native
+  add-buff ABI. Native event return/order and standalone/General/Fell Rider event
+  providers are tested. Earlier Fell Rider/General/Empress regressions and both
+  normal/optional rage full-hooks C++20 /W4 /WX checks pass. Actual spawn/follower
+  behavior and Vanish appearance/awareness on Talion still need gameplay tests.
+- V10.98 adds optional additive per-beast Fell Rider damage stacking, session
+  console tuning and a native Wrath-meter pulse after actual gains. Fixtures
+  cover two-beast arithmetic, live/dead/range/equipment scope, runtime bounds,
+  unavailable/malformed command refusal, unchanged resource grants and real
+  mixed float/bool HUD-call ABI. Existing Fell Rider/mask/General/console tests
+  and normal/optional rage full-hooks C++20 /W4 /WX checks pass. User reported
+  earlier Fell Rider buffs working; ghul/spider conversion and these additions
+  still need gameplay testing.
+- V10.97 adds Fell Rider allied-beast death Wrath and a single nearby-beast player
+  damage multiplier (default +50%, 20m). Fixtures pass for ally/range/type/equipment
+  filtering, native meter maximum, duplicate/reentrant death events, precise
+  formula scope, actual standalone detours, shared-provider teardown and signature
+  failure unwinding. Existing Fell Rider/mask/General tests and full-hooks C++20
+  /W4 /WX checks pass with normal/optional rage builds. Actual Wrath recovery,
+  species death-event delivery and aura damage still need in-game testing.
+- V10.96 adds Fell Rider Elven Light beast domination. Fixtures verify exact
+  equipment/species scope, pre-damage interception, elemental suppression,
+  failed-brand protection, native/shared dispatcher ownership including General
+  without Wraith Burn, observer cleanup and unchanged Orc/other-skill paths.
+  Existing Elven Light/mask tests and full hooks C++20 /W4 /WX checks pass in
+  normal and optional rage configurations. Species conversion and follower AI
+  still need gameplay testing. See [Fell Rider](FELL-RIDER.md).
+- Empress chain traps were observed disappearing almost immediately on living
+  grunts and remain disabled in the current settings. Their gameplay effect
+  is unreliable. The user confirmed a successful Stormbringer transformation;
+  individual new rewards/persistence still need separate confirmation.
+
 - V10.95 console v12 reports forced-return status during death handling. Tests
   cover queued/rejected/deduplicated native rewards, scoped report restoration,
   rejected marks/rolls, sever/event guards and bounded Stormbringer marker hints.

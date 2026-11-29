@@ -1,7 +1,7 @@
-# Captain and Cheating Death console — v10.95
+# Gameplay debug console — v10.98
 
 Experimental debug tools for the inspected SoW build. Rebuild/restart and look
-for `[SoWDebug] v12 installed`. Set `enableDebugConsole=true` and
+for `[SoWDebug] v13 installed`. Set `enableDebugConsole=true` and
 `enableDebugCommands=true`. Command input is independent of
 `enableCheatDeathTuning`. hooks.cpp includes, installation and removal are wired.
 
@@ -15,6 +15,22 @@ and remains configurable with `forgeChance`, default 5%.
 
 Click the plugin's Windows console, type a command and press Enter. Input is
 queued; return to/resume the game for execution on the native update thread.
+
+Fell Rider damage can also be tuned during play:
+
+```text
+fellRiderDamage 50
+fellRiderStacking on
+fellRiderStacking off
+fellRiderStatus
+```
+
+The percentage accepts 0..10000 (0 disables damage only). Stacking adds that
+percentage once per nearby living beast: 50% with two beasts gives +100% total.
+With stacking off, any number of nearby beasts grants a single bonus. Both
+commands require installed/enabled Fell Rider beast bonuses, apply without
+re-equipping and reset on restart. They do not change Wrath rewards or radius.
+See [Fell Rider](FELL-RIDER.md) for configuration and the native Wrath-meter pulse.
 This is not the game's internal console and does not accept arbitrary scripts.
 The queue holds 16 lines, each at most 255 characters. Names are case-sensitive
 database record names. Output can interleave with the plugin's other diagnostics.

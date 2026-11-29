@@ -24,6 +24,9 @@ using DoneFn=bool(__fastcall*)(Address);
 inline std::unique_ptr<PLH::x64Detour> eventHook;
 inline QueryGateway eventGateway;inline std::uint64_t eventTrampoline=0;
 inline EventFn originalEvent=nullptr;inline PredicateFn eventPredicate=nullptr;
+inline void(*eventObserverBefore)(Address)=nullptr;
+inline void(*eventObserverAfter)(Address)=nullptr;
+inline wraith_burn_vulnerability::FormulaOverride additionalFormula=nullptr;
 inline ResourceFn resourceGain=nullptr;
 inline IteratorFn attackCategories=nullptr;inline OneRecord categoryValue=nullptr;inline DoneFn iteratorDone=nullptr;
 inline thread_local bool rewarding=false;
@@ -33,6 +36,8 @@ inline std::unique_ptr<PLH::x64Detour> curseHitHook,cursePropertyHook;
 inline std::uint64_t curseHitTrampoline=0,cursePropertyTrampoline=0;
 inline QueryGateway cursePropertyGateway;
 inline wraith_burn::HitFn originalCurseHit=nullptr;
+// Optional non-damaging hit policy when General owns the dispatcher without WB.
+inline wraith_burn::HitObserverFn curseHitPolicy=nullptr;
 inline wraith_burn::StateOnlyFn originalCurseProperty=nullptr;
 inline wraith_burn::RecordGetterFn curseTickAttack=nullptr,curseAttackCore=nullptr;
 inline wraith_burn::ExternalStatePolicy previousStatePolicy=nullptr;
@@ -185,7 +190,8 @@ inline void __fastcall After(Address instance,bool enable,Address stats,int leve
     else costLogged.store(0);
     Log(added.mask==Mask::Empress?"Empress equipped; three chain costs and Focus thresholds overridden":"General equipped; curse AOE and native glaive trigger ready");
 }
-inline bool Cost(Address variables,Address record,Address,float& result) {
+inline bool Cost(Address variables,Address record,Address other,float& result) {
+    if(additionalFormula && additionalFormula(variables,record,other,result))return true;
     if(installed && rewarding && variables && variables==gainVariables && record && record==gainFormula) {
         result=1.0f;return true; // Only our synchronous resource grant, not normal Dark-set ticks.
     }
@@ -260,7 +266,9 @@ inline void RewardEvent(Address event) {
     }
 }
 inline Address __fastcall Event(Address unused,Address event) {
-    const auto result=originalEvent(unused,event);RewardEvent(event);return result;
+    if(eventObserverBefore)eventObserverBefore(event);
+    const auto result=originalEvent(unused,event);RewardEvent(event);
+    if(eventObserverAfter)eventObserverAfter(event);return result;
 }
 inline bool InstallEvents(Address base) {
     constexpr std::array<unsigned char,12> expected{0x48,0x89,0x5c,0x24,0x18,0x48,0x89,0x74,0x24,0x20,0x48,0x89};
@@ -291,7 +299,8 @@ inline bool CurseStateOnly(Address source,Address target,Address tick,Address ca
 }
 inline bool __fastcall CurseHit(Address position,Address source,Address target,Address tick,char fifth,char sixth){
     struct Restore {wraith_burn::ExternalHitScope saved=curseHit;~Restore(){curseHit=saved;}} restore;
-    curseHit={source,target,tick};return originalCurseHit(position,source,target,tick,fifth,sixth);
+    curseHit={source,target,tick};return curseHitPolicy?
+        curseHitPolicy(position,source,target,tick,fifth,sixth,originalCurseHit):originalCurseHit(position,source,target,tick,fifth,sixth);
 }
 inline bool __fastcall CurseProperty(Address core,Address unused,Address caller){
     (void)unused;return CurseStateOnly(curseHit.source,curseHit.target,curseHit.tick,caller,core,originalCurseProperty(core));
