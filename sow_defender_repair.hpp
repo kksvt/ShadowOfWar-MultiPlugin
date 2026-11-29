@@ -81,7 +81,7 @@ inline void Log(const char* event,Address member,const char* trait="",bool /*sum
     char out[512]{};
     std::snprintf(out,sizeof(out),"[DefenderRepair] %s member=%p trait=%s\n",event,reinterpret_cast<void*>(member),trait);
     OutputDebugStringA(out);
-    if(GetConsoleWindow()){std::fputs(out,stdout);std::fflush(stdout);}
+    if(GetConsoleWindow()){sow::console::Write(out);}
 }
 template<std::size_t N> inline bool Matches(const Record& r,const char* const (&names)[N]) {
     for(const auto* n:names)if(n && r.Named(n))return true;
@@ -172,7 +172,7 @@ inline std::array<StructuralField,7> InspectStructure(Address member) {
 inline std::atomic<std::uint64_t> memberDumpSequence{0};
 inline void WriteDiagnostic(const char* text) {
     OutputDebugStringA(text);
-    if(GetConsoleWindow()){std::fputs(text,stdout);std::fflush(stdout);}
+    if(GetConsoleWindow()){sow::console::Write(text);}
 }
 inline void LogMemberList(Address member,const char* kind,const List& list,std::uint64_t snapshot) {
     char line[512]{};

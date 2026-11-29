@@ -145,3 +145,24 @@ Quirk_Fearless and is not itself evidence of cheating.
 reads and comparison signals. Automatic external overview selection remains unresolved. Imported-defender
 repair and tribe/throne-room prevention are user-confirmed in tested cases; see
 [structural policy](DEFENDER-STRUCTURE.md) and [validation](VALIDATION.md).
+
+
+## Cosmetic role/scar insertion
+
+Native 0x14061B868 inserts runtime items into member-owned inventory (+0x50).
+Runtime item +0x2C is type, +0x30 armor slot, +0x38 definition, +0x100 source;
+source 5 identifies role items and 10 scar items. Armor slot 0 is inventory
++0x50 (member +0xA0). Native comparison 0x14061C238 uses definition
+FactionMemberItemReplaceValue in the role/scar source range.
+See [Plague hood](PLAGUE-HOOD.md) for the verified empty-helmet conflict and
+why a cosmetic omission must preserve the caller's successful scar result.
+
+## Stormbringer and General additions
+
+[Stormbringer](STORMBRINGER-NECROMANCY.md) documents native reward ordering,
+separate cursed-skin/arm slots and the forced necromancy picker additions.
+[Mask buffs](MASK-BUFFS.md) documents successful-hit equipment dispatch,
+General's guaranteed melee retaliation and scoped curse-hit Might gain.
+Normal and weak curse initial morale adjustments are native and unchanged;
+captain initial-adjustment exclusions do not imply an incremental fear meter.
+These new v10.92 effects are static/fixture validated, awaiting gameplay checks.

@@ -176,8 +176,8 @@ inline void Log(const char* event, Address actor, Address target, bool force) {
         reinterpret_cast<void*>(actor), reinterpret_cast<void*>(target));
     std::lock_guard<std::mutex> lock(logMutex);
     if (consoleOutput && GetConsoleWindow()) {
-        std::fputs(line, stdout);
-        std::fflush(stdout);
+        sow::console::Write(line);
+        
     }
     // File-path/open failure must not prevent output to the existing console.
     char path[MAX_PATH]{};

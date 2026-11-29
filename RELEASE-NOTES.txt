@@ -1,28 +1,30 @@
-v10.62 / Cheating Death handoff observation
+v10.95 / Forced transformation status at death
 
-Over v10.60 or v10.61 replace only sow_cheat_death.hpp, rebuild x64 and restart.
-No configuration changes. Full source includes the v10.61 cleanup; preserve your
-personal hooks.cpp options when merging. No DLL included or deployed.
+Complete current source package. Rebuild x64 C++20 and restart.
+Updated headers: sow_debug_commands.hpp, sow_forced_return_rewards.hpp.
+Expected startup: [SoWDebug] v12 installed.
+All existing archive and local-project configuration values are preserved.
+Previous Empress trial, personality spawning and runtime chance commands remain.
 
-This is a diagnostic addition, not a confirmed scheduling fix. Ordinary chance,
-scar/role repeat policy and requested new-request delay are unchanged. Death
-marking has been observed working, but end-to-end two-minute timing is unverified.
-Clearing the older Minas Morgul return did not fix the current Cirith case.
+With forceCheatDeath active, death-status messages show member, current/requested
+role, personality, class, result and reason. After native marking confirms the
+scar/pending flag, the existing reward preparation reports eligible-and-queued
+or transformation-rejected with its rejection stage. Rejected decisions under
+explicit chance control say not-marked, not an eligibility success. Unsupported
+forcing, unconfirmed marks, scar-only and unmapped title-only cases are distinct.
 
-With cheatDeathDiagnostics=true, expect [CheatDeath] v2 installed, followed by
-death-event-submit, death-handoff and queue-request observations when native
-calls occur. Three new signature-checked gateway hooks observe only; they do not
-enqueue, clear, retime or alter requests. Diagnostic hooks are omitted when the
-diagnostics switch is false. Output appends to %TEMP%\SoW-CheatDeath.log.
+Stormbringer full-prerequisite failures include a bounded read-only marker hint:
+missing Professional1/Twisted2 or excluded Deranged/SpecialButterfly when known;
+other failures remain explicitly unidentified. No eligibility bypass or extra
+native eligibility/picker calls are added. Queued is not a guaranteed ambush.
+Messages appear in the plugin console independently of general CD diagnostics;
+existing optional file logging also receives them. No new HUD notification.
 
-Test one fresh eligible non-beheaded main-campaign captain after restarting.
-Share the complete death's section; later queue-request lines also matter because
-native event processing can be deferred. Reconstructing earlier deaths is not
-possible with the new observation. No lengthy roaming is required for the first
-handoff capture. Leave the read-only process server running if convenient.
+31 transformation regressions and new report/status tests pass, including
+deduplication, rejected marks/rolls, nested report restoration and marker bounds.
+Console personality/chance/real-gateway regressions pass. Full hooks C++20
+/W4 /WX checks pass with normal and optional rage recovery settings.
+Gameplay output remains to be verified.
 
-Targeted Cheating Death fixture passed, including new observation forwarding,
-queue region/bounds, diagnostics-off and unchanged request-memory checks.
-Full MSVC x64 C++20 /W4 /WX compiler checks passed with/without optional rage
-recovery. All other source headers and hooks.cpp are byte-identical to v10.61.
-See CHEATING-DEATH.md for native findings and limits of the current evidence.
+See DEBUG-CONSOLE.md and VALIDATION.md. Only this current ZIP is updated.
+No DLL deployment or extra versioned archive.

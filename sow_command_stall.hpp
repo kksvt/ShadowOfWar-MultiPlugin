@@ -71,7 +71,7 @@ inline void Report(const char* text) {
     gc::Log(text,0,0,true);
     if(!gc::consoleOutput && GetConsoleWindow()){
         std::lock_guard<std::mutex> lock(gc::logMutex);
-        std::fprintf(stdout,"[GruntCommand] %s\n",text);std::fflush(stdout);
+        sow::console::Print("[GruntCommand] %s\n",text);
     }
 }
 inline void Tick(ULONGLONG now) {

@@ -34,7 +34,7 @@ inline void Log(const char* skill,unsigned retained,const char* event="activated
     if(!diagnostics || lines.fetch_add(1)>=128)return;
     char message[512]{};std::snprintf(message,sizeof(message),"[MultiSkills] event=%s selected=%s restoredSiblingEffects=%u\n",event,skill,retained);
     OutputDebugStringA(message);
-    if(GetConsoleWindow()){std::fputs(message,stdout);std::fflush(stdout);}
+    if(GetConsoleWindow()){sow::console::Write(message);}
 }
 struct Keep {Address item=0,unlock=0;};
 inline bool __fastcall Activate(Address inventory,Address skillRecord) {
@@ -92,7 +92,7 @@ inline bool Install(bool log=true) {
     hook=std::make_unique<PLH::x64Detour>(base+0x1BC8C6C,reinterpret_cast<Address>(&Activate),&trampoline);
     if(!hook->hook()){hook.reset();return false;}
     native.activate=PLH::FnCast(trampoline,static_cast<ActivateFn>(nullptr));
-    if(log && GetConsoleWindow())std::puts("[MultiSkills] installed; preserve already-equipped purchased sibling upgrades");
+    if(log && GetConsoleWindow())sow::console::Puts("[MultiSkills] installed; preserve already-equipped purchased sibling upgrades");
     return true;
 }
 } // namespace sow::multi_skills

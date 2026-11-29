@@ -200,7 +200,7 @@ inline Capture Collect(Address factionFilter=0,const char* reason="manual-F8"){
     out+="{\"type\":\"summary\",\"members\":"+std::to_string(result.members)+",\"enumeration_complete\":"+(result.complete?"true":"false")+",\"note\":\"Best-effort snapshot; per-record/list statuses must also be checked.\"}\n";
     return result;
 }
-inline void Notify(const char* text){OutputDebugStringA(text);if(GetConsoleWindow()){std::fputs(text,stdout);std::fflush(stdout);}}
+inline void Notify(const char* text){OutputDebugStringA(text);if(GetConsoleWindow()){sow::console::Write(text);}}
 inline bool Save(const Capture& capture){
     wchar_t base[MAX_PATH]{};auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",base,MAX_PATH);
     if(!n || n>=MAX_PATH){n=GetTempPathW(MAX_PATH,base);if(!n || n>=MAX_PATH)return false;}

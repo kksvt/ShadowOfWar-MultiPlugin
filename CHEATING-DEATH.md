@@ -1,4 +1,72 @@
-# Cheating Death — v10.62 experimental controls and handoff diagnostic
+# Cheating Death — runtime chance control
+
+Console v11 adds `cheatDeathChance <-1|0..100>` for future eligible rolls.
+100/50/0 are percentages; -1 selects native chance. An explicit setting takes
+precedence over the guaranteed roll from forceCheatDeath, retaining its requested
+scar/title after a successful compatible roll. Delay, retries and queued returns
+are unchanged. Settings are session-only. See [console syntax](DEBUG-CONSOLE.md).
+
+## Transformation retry and one-shot recovery
+
+Deferred duplicate recovery now includes `RoleTransformation_Ambush` when a
+main-campaign death's native marking submits that request before setting the
+dead flag. The updater retries the original definition/member after death is
+final, with the existing identity, return-count, region, queue and spatial gates.
+It does not erase foreign/invasion requests or bypass native transformation rules.
+
+The native transformation event can clear the stored scar during marking.
+A callback after original marking captures that final scar, including null;
+later changes still invalidate the request. Ordinary return requests continue
+to require a named scar. No new detours or boolean settings are added.
+
+The configured return delay also applies to a transformation request constructed
+inside captured death marking or its deferred/one-shot retry. Other transformation
+requests retain their native 15–25 minute delay. A two-minute setting starts at
+request construction; valid location, encounter and presentation gates still apply.
+
+For a previously missed, explicitly verified transformation, F10 first checks
+`plugins/SoW-CheatDeath-recover-transform-once.txt`, then the existing ordinary
+recovery filename if that file is absent. The dedicated file accepts only
+transformation rows. Each row is:
+
+```text
+seedHex identityHex returnCount currentRole scarNameOrDash factionName RoleTransformation_Ambush
+```
+
+`-` means an expected null scar, only valid for transformation recovery. This
+is an explicit recovery manifest for known successful native marking, not an
+automatic scan of dead captains. After exact identity/role/count/scar/dead-state
+validation, the file is renamed `.claimed` before submission. It will not
+overwrite an existing claim. Across restart it may restore the pending bit,
+using the existing rollback on failed submission; scars, counters and roles
+are not rewritten. Six-column ordinary recovery files remain compatible.
+
+Startup: `[CheatDeath] recovery v2 installed`. Successful retry includes
+`queued=1 ... ambush=RoleTransformation_Ambush`. The separate personal Ur-Benu
+manifest is not included in public source archives. Native role selection is
+retained; queue recovery does not guarantee the Stitch title or an immediate
+ambush. Fixtures and syntax checks pass. The user confirmed that Ur-Benu returned
+as the Stitch using this recovery; future automatic transformation retries still
+need separate gameplay confirmation.
+
+### Other return definitions checked
+
+The shipped database contains 34 resurrection definitions and 98 ambush
+definitions. Traversal of resurrection references through faction events and
+rewards reaches five return definitions: the four existing `CheatDeath_*`
+variants and `RoleTransformation_Ambush`. All five now participate in deferred
+death-request retry. This covers the inspected database-reference graph;
+script-generated or other dynamic requests require runtime evidence.
+
+Three additional transformation ambushes are separate living-captain paths:
+`RoleTransformation_Unashamed_Ambush`, `RoleTransformation_Shamed_Ambush` and
+`RoleTransformation_Infested_Ambush`. Their rewards concern shaming/fleeing,
+they require matching transformation jobs, and their native definitions allow
+four retries with a 9–12 minute initial delay. They are not reached by the
+inspected death-event/reward graph and do not use this observed pre-dead
+duplicate failure. They retain native handling; blindly adding them to a
+dead-captain retry would be incorrect. Story ambushes such as Zog are also
+outside the death-marking recovery scope.
 
 ## Configuration and scope
 
@@ -51,12 +119,33 @@ rather than assuming community estimates are exact for this build.
    return. Missions, combat, region and spotlight/ambush conditions can postpone
    or prevent an appearance after the nominal delay.
 
-The chance setting changes the selected ordinary entry's probability to the
-configured value, keeping the existing random call. Entries with included or
-excluded marker requirements retain their native probability. Thus the special
-mercenary/raised-undead entries are not converted to unconditional 100% returns.
-Score bands and other entry predicates are still selected natively; the setting
-is a probability override, not a multiplier or an additive percentage bonus.
+The chance setting changes the selected entry's probability to the configured
+value, including entries with included/excluded marker requirements and entries
+whose native chance is zero. Use -1 to retain all native probabilities. The
+existing random call remains; this is a probability override, not a multiplier
+or additive bonus. With a configured value, a matching raised-undead or other
+special zero-chance entry is also overridden; there is no separate exemption.
+
+IDA confirms that `0x1406DBD4C` checks included markers at `0x1406DC026`,
+excluded markers at `0x1406DC042`, follower status and score bounds before
+calling the probability getter at `0x1406DC0C1`. A mismatching entry is skipped;
+another entry can still match. The plugin does not force marker/predicate
+matches, change which entry is selected or bypass scar/ambush eligibility.
+Diagnostics retain `markerEntry=1` to describe the selected entry, even though
+that no longer exempts it from the override. An eligible repeat-Olog-head-removal
+entry can now report `markerEntry=1 chance=0.4000->1.0000`.
+
+`Marker_SpecialButterfly` is an internal special-character marker. Shipped role
+definitions including Singer, Poet, Tower, Whisperer and Ocker Baz/Gaz reference
+it, alongside `SpecialButterfly_*` personality records. It is not itself the
+Deranged flag: `MarkerList_Deranged_or_Butterfly` contains both `Marker_Deranged`
+and `Marker_SpecialButterfly` as alternatives. Some transformations exclude
+that combined group, preserving their special character/personality setup.
+The preservation purpose is an inference from usage; it is not a UI trait name.
+
+V10.73 startup reports `[CheatDeath] v4 installed; selected-entry chance includes
+marker entries`. Over v10.72 replace `sow_cheat_death.hpp`, rebuild and restart;
+configuration and the latest Nemesis-generation fix are unchanged.
 
 ## Interaction weights and apparent frequency resets
 
@@ -139,9 +228,15 @@ candidate log cannot always be tied to the initial death's member address.
 
 ## Diagnostics and first gameplay test
 
+Since v10.80, console commands can run with `enableCheatDeathTuning=false`.
+The shared hooks then use native chance/delay/scar-use policies; automatic retry
+and F10 recovery are disabled. Only explicit console policies override deaths.
+See [console commands](DEBUG-CONSOLE.md). Console output uses a bounded worker so
+text selection does not block a game-thread console write.
+
 With cheatDeathDiagnostics=true, output goes to the debug console/debug output
 and `%TEMP%\SoW-CheatDeath.log`. The file is appended across launches; identify
-the latest `v2 installed` boundary when sharing a capture. Messages include:
+the latest `v3 installed` boundary when sharing a capture. Messages include:
 
 | Message | Meaning |
 | --- | --- |
@@ -188,7 +283,7 @@ integer/float returns; the scar-weight function is a float return despite the
 decompiler's misleading double declaration. Nested scopes restore prior state.
 
 The synthetic fixture covers configuration bounds, campaign exclusions, argument
-and return forwarding, nested scopes, marker-specific exclusions, native/zero/
+and return forwarding, nested scopes, marker-qualified probability overrides, native/zero/
 configured delay pairs, scar-weight overrides without cache writes, role-picker
 private values versus real setter increments, marking and teardown. The full
 v10.60 suite contains 20 fixtures and full hooks.cpp MSVC x64 C++20 /W4 /WX
@@ -257,3 +352,148 @@ diagnostics-off behavior and unchanged request-memory checks. Full hooks.cpp
 MSVC x64 C++20 /W4 /WX checks pass with and without optional rage recovery. Other
 gameplay headers/settings are unchanged from v10.61; its retained regression
 suite was not needlessly repeated for this scoped observer addition.
+
+## v10.63: deferred duplicate retry and one-shot recovery
+
+The v2 Pathfinder test established the complete observed path: native 20% chance
+became 100%, a CutsHead scar was stored, WillResurrect_PlayerSlash submitted a
+CheatDeath_Ambush request, and its delay pair became 2..2 minutes. Live inspection
+initially found 2.658 seconds remaining on the world timer. After expiry the
+matching request left the queue, dead/pending flags cleared and the captain had
+a live actor with 10,368 health. Visual presentation still relies on gameplay
+feedback. This validates one request timer and resurrection, not every return
+gate, scar/title or delayed situation.
+
+The subsequent Beast Butcher death passed marking but failed to add its request.
+Static ordering provides a narrow cause: 1406DB95C calls marking/events, and
+only afterward sets member dead bit 2. The native duplicate queue path permits
+distinct supplied members when its IsDead helper 14114DFE8 returns true; before
+that flag is set it can reject the later same-definition request. No later retry
+of that already-processed death event was observed. This explains a reproducible
+ordering problem; it does not establish the cause of every missing native return.
+
+The queue hook is now a gameplay dependency even with diagnostics disabled.
+It remembers only an original main-campaign return request made inside tracked
+marking for the same member, with pending bit set, dead bit not yet set, and an
+existing same-definition queue entry. Requests already stored for that exact
+member/definition are not remembered. No chance roll or death event is replayed.
+
+A new signature-checked gateway observes the existing ambush-manager update at
+1401E2A58. After native update returns, the retry runs on that game thread, at
+most once/second, with a fixed 32-entry backlog. It waits for the dead flag,
+checks the owned roster, identity, pending flag, scar and personal return count,
+and then calls the native queue again. The stored definition is retained,
+including betrayal/loyal definitions; this does not turn allies into enemies.
+It pauses outside the requested region and while an ambush is active, allow flags
+are false or the queue is being iterated. Malformed queue/roster bounds do not
+reach native construction. Ten failed native submissions exhaust that entry.
+Native predicates, presentation, retry processing and configured delay remain.
+
+The earlier four captains survived the restart as the same dead roster identities
+with their scars/counts intact, but their pending bits were now clear. Merely
+retrying currently pending members would therefore miss them. The plugin cannot
+infer from a scar alone that any arbitrary dead captain deserves resurrection.
+
+For these known incidents a separate personal text file lists exact seed,
+identity/index, expected personal return count, role, scar and faction. It also
+includes the subsequently verified Beast Butcher, making five entries. This
+user-specific file is not part of the general source package.
+
+To use the supplied recovery:
+
+1. Merge hooks.cpp and both Cheating Death headers from v10.63, rebuild x64 and
+   restart. Keep enableCheatDeathTuning enabled; no additional boolean is needed.
+2. Copy SoW-CheatDeath-recover-once.txt from the separate personal package to the
+   game's x64/plugins directory alongside the DLL. Do not rename it.
+3. Load this save, enter ordinary free-roam in Cirith Ungol and press **F10 once**
+   while the game is focused. No automatic broad recovery occurs at startup.
+4. Look for `recovery manifest claimed` followed by five `recovery-request ...
+   queued=1` lines and native `return-delay` messages. Each queued timer starts
+   at submission, while native gates can stagger or postpone actual appearances.
+
+Every entry must match the current region's owned roster, complete saved identity,
+role, stored scar, personal count and dead state before the file is claimed.
+Any mismatch refuses the whole batch without rearming flags. This prevents
+matching merely by title or reusing old process pointers. The parser allows
+1..8 distinct bounded entries and rejects malformed/extra fields. Normal gameplay
+without the optional file or F10 is unaffected by the one-shot recovery path.
+
+The file is renamed to .txt.claimed, without overwriting an existing claim,
+before any game changes. It is never replayed automatically after restarting.
+Each legacy submission re-arms only native pending bit 4 via 141156740, then uses
+the native queue. If insertion is not observed, that newly restored bit is rolled
+back when identity/count/scar remain unchanged, and a bounded retry can follow.
+Original pending bits are not cleared by a failed retry. Existing counters,
+selected scars and death types are not rerolled or incremented by this module.
+Missing role-reward side effects are not replayed; a particular transformed title
+is not guaranteed by this queue recovery.
+
+If the process exits after claiming but before successful submissions, the file
+remains claimed to avoid repeating an uncertain operation. Share the log before
+manually restoring it. The native queue's false return is still not a success
+indicator; exact queued faction/index/definition matches establish insertion.
+This is an explicit main-campaign recovery utility, not imported defender repair
+and not a general mechanism for resurrecting legitimately ineligible deaths.
+
+Startup reports `v3 installed` and `recovery v1 installed`. New normal retries
+use `deferred-request remembered` / `deferred-request ... queued=1`. The existing
+handoff observations remain behind cheatDeathDiagnostics. Game logic works with
+that switch off; the new manager update and queue hooks remain installed.
+
+Targeted fixtures cover owned roster resolution, identity reuse, scar/count/dead
+guards, duplicate avoidance, native false return, premature-duplicate then
+post-death acceptance, legacy rearm/rollback, unchanged counters/scars,
+processing gates, retry bound, strict manifest parsing, actual claim rename/
+non-overwrite/restart behavior, native update return forwarding and teardown.
+Full hooks.cpp passes MSVC x64 C++20 /W4 /WX with/without optional command rage
+recovery. Initial live confirmation is recorded below. No DLL
+or game-memory write was performed while preparing this package.
+
+## Recovery feedback, 2026-11-27
+
+After the user pressed F10, the manifest was claimed and all five exact recovery
+entries reported queued=1 on attempt 1. The user subsequently witnessed the
+Beast Butcher, Guardian of Mordor (AxeHead scar), Stoneskin and Literate One returning. This
+confirms four of the five targeted returns; it does not establish that all five
+have appeared. Killing the returned Beast Butcher again selected Metal_Head,
+advanced its native personal counter from 1 to 2 and triggered a deferred native
+queue retry which reported queued=1. Its next visible return is not yet confirmed.
+
+The user subsequently shamed the returned Guardian of Mordor, who became the
+Unashamed; this is separate from his confirmed AxeHead return.
+
+
+## Forced special-role rewards — v10.88
+
+Explicit console requests for the 31 mapped special return titles now schedule
+their complete native spawn reward, replacing the late title setter for those
+requests. This supplies each family's native marker/picker/personality/scar
+changes while preserving native prerequisites and queue timing. Ordinary scar
+requests retain ordinary behavior. See [forced return rewards](FORCED-RETURN-REWARDS.md)
+for mappings, session/reload limits and the gameplay test; voice/weapon results
+are not yet confirmed in this build.
+
+
+V10.89 distinguishes repeat-scar usage penalties from native regional title
+exclusion. Explicit mapped forced returns omit only their requested title from
+a private query context; ordinary generation and other compatibility gates
+remain native. The first rejected Flame of War attempt found an already-indexed
+Nazu of that title, despite his death. See the forced-return guide for evidence
+and retesting. ForcedReturn diagnostics now also reach SoW-CheatDeath.log.
+
+
+V10.90 also omits the current-title replacement threshold for explicit mapped
+forced-return queries. Native title selection normally requires a strictly
+higher RoleReplaceValue, which rejects Wise (20) -> Flame of War (20), regardless
+of the region. The exception changes a temporary context only and retains
+other compatibility checks. New policy invocation counts accompany ForcedReturn
+messages; see the forced-return guide for the exact native branch and tests.
+
+
+## Blight hood and poison scar - v10.91
+
+The poison face scar can overwrite Blight_Helmet with a higher-priority empty
+helmet. A separate cosmetic insertion fix now retains an already-equipped role
+hood while allowing native scar-history bookkeeping to finish. It adds no hood
+roll, changes no return odds and does not retrofit old appearances. See
+[the poison/hood evidence and test](PLAGUE-HOOD.md).

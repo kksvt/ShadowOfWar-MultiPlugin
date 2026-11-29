@@ -14,7 +14,7 @@ inline std::uint64_t dispatchTrampoline=0;
 inline void Log(const char* event,Address target,unsigned branded=0) {
     if(!diagnostics)return;
     char text[256]{};std::snprintf(text,sizeof(text),"[ElvenBrand] %s target=%p brandedFlag=%u\n",event,reinterpret_cast<void*>(target),branded);
-    OutputDebugStringA(text);if(GetConsoleWindow()){std::fputs(text,stdout);std::fflush(stdout);}
+    OutputDebugStringA(text);if(GetConsoleWindow()){sow::console::Write(text);}
 }
 inline bool LightTick(const Record& tick) {
     // Only shipped non-elemental and freezing ticks; exclude fire/poison, healing and AI Talion.

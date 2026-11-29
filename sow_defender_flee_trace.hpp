@@ -17,7 +17,7 @@ inline void Emit(const char* text) {
     char line[2400]{};
     std::snprintf(line,sizeof(line),"[DefenderTrace #%llu +%llums tid=%lu] %s\n",
         sequence.fetch_add(1)+1,GetTickCount64()-start,GetCurrentThreadId(),text);
-    OutputDebugStringA(line);if(GetConsoleWindow()){std::fputs(line,stdout);std::fflush(stdout);}
+    OutputDebugStringA(line);if(GetConsoleWindow()){sow::console::Write(line);}
 }
 inline Address Member(Address actor) {
     if(actor && actor==defender_repair::traceBindingActor)return defender_repair::traceBindingMember;

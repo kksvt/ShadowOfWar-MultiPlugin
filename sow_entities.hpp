@@ -4,6 +4,7 @@
 // MSVC x64. No hooks, patches, ownership, or writes to game memory.
 // Offsets are build-specific. These are snapshots, not engine ABI structs.
 #include <Windows.h>
+#include "sow_console.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <array>

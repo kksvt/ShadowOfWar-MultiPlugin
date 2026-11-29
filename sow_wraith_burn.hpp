@@ -44,6 +44,13 @@ inline HitFn originalHit = nullptr;
 inline StateOnlyFn originalStateOnly = nullptr;
 inline RecordGetterFn tickAttack = nullptr, attackCore = nullptr;
 inline Address stateOnlyBase = 0;
+// Optional state-only client. It shares the existing dispatch/property detours;
+// it must retain native true results and scope any exception to its own hits.
+using ExternalStatePolicy=bool(*)(Address,Address,Address,Address,Address,bool);
+inline ExternalStatePolicy externalStatePolicy=nullptr;
+inline bool externalOwnsStateHooks=false;
+struct ExternalHitScope {Address source=0,target=0,tick=0;};
+inline thread_local ExternalHitScope externalHit{};
 inline std::unique_ptr<PLH::x64Detour> hasHook, stateHook, flagHook;
 inline std::uint64_t hasTrampoline = 0, stateTrampoline = 0, flagTrampoline = 0;
 inline HasFn originalHas = nullptr;
@@ -93,7 +100,7 @@ inline void Log(const char* format, ...) {
     std::snprintf(line, sizeof(line), "[WraithBurn] %s\n", body);
     std::lock_guard<std::mutex> lock(logMutex);
     OutputDebugStringA(line);
-    if (GetConsoleWindow()) { std::fputs(line, stdout); std::fflush(stdout); }
+    if (GetConsoleWindow()) { sow::console::Write(line);  }
     char path[MAX_PATH]{};
     const DWORD size = GetTempPathA(MAX_PATH, path);
     constexpr char suffix[] = "SoW-WraithBurn.log";
@@ -415,13 +422,16 @@ inline bool StateOnlyResult(Address caller, Address core, bool nativeResult) {
 inline bool __fastcall StateOnly(Address core) {
     const auto caller = reinterpret_cast<Address>(_ReturnAddress());
     const bool result = originalStateOnly(core);
-    return StateOnlyResult(caller, core, result);
+    const bool answer=StateOnlyResult(caller, core, result);
+    return externalStatePolicy?externalStatePolicy(externalHit.source,externalHit.target,externalHit.tick,caller,core,answer):answer;
 }
 inline bool GameplayHit(Address position,Address source,Address target,Address tick,char fifth,char sixth) {
     return gameplayHit?gameplayHit(position,source,target,tick,fifth,sixth,originalHit):
         originalHit(position,source,target,tick,fifth,sixth);
 }
 inline bool __fastcall Hit(Address position, Address source, Address target, Address tick, char fifth, char sixth) {
+    struct RestoreExternal {ExternalHitScope saved=externalHit;~RestoreExternal(){externalHit=saved;}} restoreExternal;
+    externalHit={source,target,tick};
     const auto scopeObserver = onHitScope;
     if (scopeObserver) scopeObserver(source, target, tick, true);
     struct EndScope {
@@ -452,7 +462,7 @@ inline bool __fastcall Hit(Address position, Address source, Address target, Add
 
 inline bool Remove();
 inline bool Install(int key = VK_F7, bool log = true, float oneBarMetres = 6.5f, float twoBarMetres = 9.0f) {
-    if (AnyHook() || installed || key < 1 || key > 255 ||
+    if (AnyHook() || installed || externalOwnsStateHooks || key < 1 || key > 255 ||
         !raise_dead_bridge::creationHook || !ring_boost::tickHook || !ring_boost::radiusHook ||
         !summon_probe::requestHook || summon_probe::suppressRequest ||
         raise_dead_bridge::creationOverride || raise_dead_bridge::extraCreationOverride ||
@@ -508,6 +518,9 @@ inline bool Install(int key = VK_F7, bool log = true, float oneBarMetres = 6.5f,
     return true;
 }
 inline bool Remove() {
+    // The external client must release its shared policy first (RemoveHooks
+    // already removes mask buffs before Wraith Burn).
+    if(externalStatePolicy && !externalOwnsStateHooks)return false;
     if (summon_probe::suppressRequest == &SuppressMaskWight) summon_probe::suppressRequest = nullptr;
     if (raise_dead_bridge::creationOverride == &Create) raise_dead_bridge::creationOverride = nullptr;
     if (raise_dead_bridge::extraCreationOverride == &Create) raise_dead_bridge::extraCreationOverride = nullptr;

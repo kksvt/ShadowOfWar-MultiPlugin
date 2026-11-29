@@ -8,8 +8,8 @@ namespace sow {
 struct QueryGateway {
     Address entry = 0;
     RUNTIME_FUNCTION unwind{};
-    bool Create(Address target, bool floatResult = false, bool callerAsThirdArgument = false) {
-        if (entry || !target) return false;
+    bool Create(Address target, bool floatResult = false, bool callerAsThirdArgument = false, bool callerAsFourthArgument = false) {
+        if (entry || !target || (callerAsThirdArgument && callerAsFourthArgument)) return false;
         std::vector<unsigned char> code{0x51,0x52,0x41,0x50,0x41,0x51,0x41,0x52,0x41,0x53,
             0x48,0x81,0xec,0x88,0,0,0}; // Six volatile GPRs, aligned shadow/XMM space.
         const auto xmm = [&](bool load, unsigned reg) {
@@ -21,6 +21,8 @@ struct QueryGateway {
         // Optional native return address in R8; original R8 is already saved.
         // At this point the entry stack is 0xB8 bytes above RSP.
         if(callerAsThirdArgument)code.insert(code.end(),{0x4c,0x8b,0x84,0x24,0xb8,0,0,0});
+        // Three-argument natives can use R9 instead, retaining their original R8.
+        if(callerAsFourthArgument)code.insert(code.end(),{0x4c,0x8b,0x8c,0x24,0xb8,0,0,0});
         code.insert(code.end(),{0x48,0xb8});
         for (unsigned i = 0; i < 8; ++i) code.push_back(static_cast<unsigned char>(target>>(8*i)));
         code.insert(code.end(),{0xff,0xd0});

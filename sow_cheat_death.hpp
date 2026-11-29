@@ -9,7 +9,17 @@
 #include <cstdio>
 namespace sow::cheat_death {
 struct Config {bool enabled=true;float delayMinutes=2.0f,chancePercent=100.0f;bool repeatSpecialScars=true,diagnostics=true;};
+// Console commands need the interception points, not automatic tuning. Keep
+// native sentinel values even when the user's test preset remains configured.
+inline Config RuntimeConfig(bool tuning,bool commands,Config requested){
+    requested.enabled=tuning || commands;
+    if(!tuning){requested.delayMinutes=-1;requested.chancePercent=-1;requested.repeatSpecialScars=false;requested.diagnostics=false;}
+    return requested;
+}
 inline Config config{};
+// -2 means no console override; -1 explicitly selects native probability.
+inline std::atomic<float> consoleChancePercent{-2.0f};
+inline float ChancePercent(){const auto value=consoleChancePercent.load();return value==-2.0f?config.chancePercent:value;}
 inline bool installed=false;
 inline Address image=0;
 inline std::mutex logMutex;
@@ -18,7 +28,7 @@ inline void Log(const char* fmt,...) {
     char body[1024]{},line[1080]{};va_list args;va_start(args,fmt);vsnprintf(body,sizeof(body),fmt,args);va_end(args);
     std::snprintf(line,sizeof(line),"[CheatDeath] %s\n",body);
     std::lock_guard<std::mutex> lock(logMutex);OutputDebugStringA(line);
-    if(GetConsoleWindow()){std::fputs(line,stdout);std::fflush(stdout);}
+    if(GetConsoleWindow()){sow::console::Write(line);}
     char path[MAX_PATH]{};const auto length=GetTempPathA(MAX_PATH,path);constexpr char suffix[]="SoW-CheatDeath.log";
     if(length && length+sizeof(suffix)<=MAX_PATH){std::memcpy(path+length,suffix,sizeof(suffix));FILE* file=nullptr;
         if(fopen_s(&file,path,"a")==0&&file){std::fputs(line,file);std::fclose(file);}}
@@ -32,6 +42,8 @@ inline bool MainFaction(const Record& record) {
 inline bool MainCampaign(){const auto fs=world();return fs && MainFaction(ReadRecord(At<Address>(fs,0x1B8).value));}
 inline bool MainMember(Address member){return member && MainCampaign() && MainFaction(ReadRecord(At<Address>(member,0x178).value));}
 inline bool ReturnAmbush(const Record& r){return r.Named("CheatDeath_Ambush") || r.Named("CheatDeath_Betrayal") || r.Named("CheatDeath_Bleedout_Betrayal") || r.Named("CheatDeath_FollowerStillLoyal");}
+inline bool TransformationAmbush(const Record& r){return r.Named("RoleTransformation_Ambush");}
+inline bool RetryAmbush(const Record& r){return ReturnAmbush(r) || TransformationAmbush(r);}
 inline bool SpecialRole(const Record& r){
     for(const auto* name:{"Role_Machine","Role_StormBringer","Role_FlameOfWar","Role_PlagueBringer",
         "Role_Infested","Role_Stitch","Role_Beast","Role_Unashamed","Role_Claw","Role_Hook"})if(r.Named(name))return true;
@@ -59,8 +71,15 @@ inline QueryGateway chanceGateway,scoreGateway,weightGateway,delayGateway,roleUs
 struct RollScope {Address member=0,death=0,entry=0;int score=0;bool scoreKnown=false,chanceSeen=false,specialEntry=false;float nativeChance=0,effectiveChance=0;};
 inline thread_local RollScope roll{};
 inline thread_local Address marking=0,scarWorld=0;
+// Optional debug policies; populated by the console module, no extra detours.
+inline char(*debugRoll)(Address,Address,char)=nullptr;
+inline Address(*debugScar)(Address,Address,Address)=nullptr;
+inline void(*debugMarked)(Address)=nullptr;
 using QueueFn=char(__fastcall*)(Address,Address,Address);
 inline QueueFn originalQueue=nullptr;
+inline void(*onRejectedDeathRequest)(Address,Address,Address)=nullptr;
+inline void(*onDeathMarkFinished)(Address)=nullptr;
+inline thread_local Address retryingTransformation=0;
 inline PairFn originalEvent=nullptr;
 inline QueryLink originalDeathEvent=nullptr;
 inline std::unique_ptr<PLH::x64Detour> queueHook,eventHook,deathEventHook;
@@ -84,13 +103,17 @@ inline QueueState SnapshotQueue(Address manager,Address definition) {
     return out;
 }
 inline char __fastcall Queue(Address manager,Address definition,Address member) {
-    const bool tracked=installed && config.diagnostics && MainCampaign() && (marking || ReturnAmbush(ReadRecord(definition)));
-    const auto before=tracked?SnapshotQueue(manager,definition):QueueState{};
+    const bool tracked=installed && config.diagnostics && MainCampaign() && (marking || RetryAmbush(ReadRecord(definition)));
+    const auto flags=At<std::uint64_t>(member,0x508);
+    const bool retryCandidate=installed && onRejectedDeathRequest && marking==member && member && MainMember(member) &&
+        At<Address>(member,0x178).value==At<Address>(world(),0x1B8).value && RetryAmbush(ReadRecord(definition)) && flags.readable && (flags.value&16) && !(flags.value&4);
+    const auto before=(tracked || retryCandidate)?SnapshotQueue(manager,definition):QueueState{};
     if(tracked && marking)++handoff.queueCalls;
     const auto answer=originalQueue(manager,definition,member);
     if(tracked){const auto after=SnapshotQueue(manager,definition);
         Log("queue-request ambush=%s member=%p marking=%p nativeReturn=%u active=%p queue=%u->%u sameRegion=%u->%u otherRegion=%u->%u readable=%u/%u; unchanged counts do not identify every rejection",
             ReadRecord(definition).name.data(),reinterpret_cast<void*>(member),reinterpret_cast<void*>(marking),unsigned(answer!=0),reinterpret_cast<void*>(after.active),before.count,after.count,before.sameRegion,after.sameRegion,before.otherRegion,after.otherRegion,unsigned(before.valid),unsigned(after.valid));}
+    if(retryCandidate && before.valid && before.sameRegion+before.otherRegion>0)onRejectedDeathRequest(manager,definition,member);
     return answer;
 }
 inline Address __fastcall Event(Address fs,Address context) {
@@ -111,7 +134,11 @@ inline float __fastcall Chance(Address entry){
     const float native=originalChance(entry);
     if(!installed || !roll.member || !MainMember(roll.member))return native;
     float effective=native;const bool special=includedMarkers(entry)!=0 || excludedMarkers(entry)!=0;
-    if(!special && config.chancePercent>=0 && std::isfinite(native))effective=config.chancePercent/100.0f;
+    // The native caller checks included/excluded markers, follower status and
+    // score range BEFORE querying Chance. Override the selected probability,
+    // including marker-qualified and zero-valued entries; never force a match.
+    const float percent=ChancePercent();
+    if(percent>=0 && std::isfinite(native))effective=percent/100.0f;
     roll.entry=entry;roll.chanceSeen=true;roll.specialEntry=special;roll.nativeChance=native;roll.effectiveChance=effective;
     return effective;
 }
@@ -121,7 +148,8 @@ inline char __fastcall Roll(Address member,Address death,Address third,Address f
     const auto fs=tracked?world():0;const auto total=At<unsigned>(fs,0x21C).value;
     if(tracked){const auto previousWorld=lastWorld.exchange(fs);const auto previous=lastTotal.exchange(total);
         if(previousWorld==fs && total<previous)Log("world-total-decreased previous=%u current=%u; source not established",previous,total);}
-    const auto answer=originalRoll(member,death,third,fourth);
+    auto answer=originalRoll(member,death,third,fourth);
+    if(tracked && debugRoll)answer=debugRoll(member,death,answer);
     if(tracked)Log("decision member=%p role=%s death=%s total=%u self=%u score=%d scoreKnown=%u chanceRead=%u markerEntry=%u chance=%.4f->%.4f eligibleRollPassed=%u; false before chance can be eligibility/table rejection",
         reinterpret_cast<void*>(member),ReadRecord(At<Address>(member,0x318).value).name.data(),ReadRecord(death).name.data(),
         total,At<unsigned>(member,0x500).value,roll.score,unsigned(roll.scoreKnown),unsigned(roll.chanceSeen),unsigned(roll.specialEntry),roll.nativeChance,roll.effectiveChance,unsigned(answer!=0));
@@ -129,7 +157,9 @@ inline char __fastcall Roll(Address member,Address death,Address third,Address f
 }
 inline Address __fastcall Delay(Address output,Address definition){
     const auto answer=originalDelay(output,definition);
-    if(!installed || !MainCampaign() || !ReturnAmbush(ReadRecord(definition)) || answer!=output)return answer;
+    const auto record=ReadRecord(definition);
+    const bool deathTransformation=TransformationAmbush(record) && ((marking && MainMember(marking)) || retryingTransformation==definition);
+    if(!installed || !MainCampaign() || (!ReturnAmbush(record) && !deathTransformation) || answer!=output)return answer;
     const auto before=Read<std::array<float,2>>(output);if(!before.readable)return answer;
     if(config.delayMinutes>=0){const std::array<float,2> value{config.delayMinutes,config.delayMinutes};std::memcpy(reinterpret_cast<void*>(output),value.data(),sizeof(value));}
     const auto after=Read<std::array<float,2>>(output);
@@ -138,7 +168,8 @@ inline Address __fastcall Delay(Address output,Address definition){
 inline Address __fastcall Scar(Address fs,Address previousScar,Address death,unsigned repeats){
     struct Restore{Address previous=scarWorld;~Restore(){scarWorld=previous;}} restore;
     scarWorld=installed && marking && MainMember(marking)?fs:0;
-    const auto answer=originalScar(fs,previousScar,death,repeats);
+    auto answer=originalScar(fs,previousScar,death,repeats);
+    if(scarWorld && debugScar)answer=debugScar(marking,death,answer);
     if(scarWorld)Log("scar-selected member=%p death=%s previous=%s selected=%s self=%u; null means no available scar",reinterpret_cast<void*>(marking),ReadRecord(death).name.data(),ReadRecord(previousScar).name.data(),ReadRecord(answer).name.data(),repeats);
     return answer;
 }
@@ -185,10 +216,12 @@ inline void __fastcall Mark(Address member,Address death,Address third){
     struct Restore{Address previous=marking;Handoff previousHandoff=handoff;~Restore(){marking=previous;handoff=previousHandoff;}} restore;
     marking=installed && MainMember(member)?member:0;handoff={};
     originalMark(member,death,third);
+    if(marking && onDeathMarkFinished)onDeathMarkFinished(member);
+    if(marking && debugMarked)debugMarked(member);
     if(marking && config.diagnostics)Log("death-handoff member=%p eventReads=%u event=%s submissions=%u queueCalls=%u; marking is separate from scheduling",reinterpret_cast<void*>(marking),handoff.deathEventReads,ReadRecord(handoff.deathEvent).name.data(),handoff.eventSubmissions,handoff.queueCalls);
     if(marking)Log("mark-finished member=%p death=%s self=%u total=%u pending=%u storedScar=%s",reinterpret_cast<void*>(member),ReadRecord(death).name.data(),At<unsigned>(member,0x500).value,At<unsigned>(world(),0x21C).value,unsigned((At<std::uint64_t>(member,0x508).value&(1ull<<4))!=0),ReadRecord(At<Address>(member,0x348).value).name.data());
 }
-inline bool Remove(){installed=false;bool ok=true;
+inline bool Remove(){installed=false;onRejectedDeathRequest=nullptr;onDeathMarkFinished=nullptr;bool ok=true;
     for(auto* h:{&queueHook,&eventHook,&deathEventHook,&rollHook,&chanceHook,&scoreHook,&markHook,&scarHook,&weightHook,&delayHook,&roleUseHook,&setRoleHook}){
         if(*h && !(*h)->unHook()){ok=false;continue;}h->reset();}
     if(ok){const bool a=chanceGateway.Remove(),b=scoreGateway.Remove(),c=weightGateway.Remove(),d=delayGateway.Remove(),e=roleUseGateway.Remove(),f=setRoleGateway.Remove();const bool g=queueGateway.Remove(),h=eventGateway.Remove(),i=deathEventGateway.Remove();ok=a&&b&&c&&d&&e&&f&&g&&h&&i;}
@@ -225,18 +258,19 @@ inline bool Install(Config settings={}){
        !hook(delayHook,0x6DE0E0,delayGateway.entry,delayTrampoline,originalDelay) ||
        !hook(roleUseHook,0x1B5C18C,roleUseGateway.entry,roleUseTrampoline,originalRoleUse) ||
        !hook(setRoleHook,0x1BC63F8,setRoleGateway.entry,setRoleTrampoline,originalSetRole)){Remove();return false;}
+    constexpr Signature queueSignature{0x6DDCB8,{0x4c,0x89,0x44,0x24,0x18,0x48,0x89,0x54,0x24,0x10,0x55,0x53}};
+    if(Read<std::array<unsigned char,12>>(image+queueSignature.rva).value!=queueSignature.bytes ||
+        !queueGateway.Create(reinterpret_cast<Address>(&Queue)) || !hook(queueHook,queueSignature.rva,queueGateway.entry,queueTrampoline,originalQueue)){Remove();return false;}
     if(config.diagnostics){
         constexpr Signature diagnosticsSignatures[]{
-            {0x6DDCB8,{0x4c,0x89,0x44,0x24,0x18,0x48,0x89,0x54,0x24,0x10,0x55,0x53}},
             {0x40C0AC,{0x48,0x89,0x5c,0x24,0x08,0x57,0x48,0x81,0xec,0x80,0,0}},
             {0x1BBC468,{0x48,0x83,0xec,0x28,0x4c,0x8b,0xd1,0xe8,0x34,0x0e,0,0}}};
         bool ready=true;for(const auto& sig:diagnosticsSignatures)ready=ready && Read<std::array<unsigned char,12>>(image+sig.rva).value==sig.bytes;
-        if(!ready || !queueGateway.Create(reinterpret_cast<Address>(&Queue)) || !eventGateway.Create(reinterpret_cast<Address>(&Event)) || !deathEventGateway.Create(reinterpret_cast<Address>(&DeathEvent)) ||
-            !hook(queueHook,0x6DDCB8,queueGateway.entry,queueTrampoline,originalQueue) ||
+        if(!ready || !eventGateway.Create(reinterpret_cast<Address>(&Event)) || !deathEventGateway.Create(reinterpret_cast<Address>(&DeathEvent)) ||
             !hook(eventHook,0x40C0AC,eventGateway.entry,eventTrampoline,originalEvent) ||
             !hook(deathEventHook,0x1BBC468,deathEventGateway.entry,deathEventTrampoline,originalDeathEvent)){Remove();return false;}
     }
     includedMarkers=reinterpret_cast<QueryLink>(image+0x6DC1C4);excludedMarkers=reinterpret_cast<QueryLink>(image+0x6DC348);
-    installed=true;Log("v2 installed; death-event/queue handoff observation; main campaign only; delayMinutes=%.3f chancePercent=%.3f repeatScars=%u; native eligibility and ambush gates retained",config.delayMinutes,config.chancePercent,unsigned(config.repeatSpecialScars));return true;
+    installed=true;Log("v4 installed; selected-entry chance includes marker entries; deferred duplicate retry available; main campaign only; delayMinutes=%.3f chancePercent=%.3f repeatScars=%u; native eligibility and ambush gates retained",config.delayMinutes,config.chancePercent,unsigned(config.repeatSpecialScars));return true;
 }
 } // namespace sow::cheat_death

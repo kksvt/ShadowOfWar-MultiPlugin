@@ -176,7 +176,9 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="sow_army_orders.hpp" />
     <ClInclude Include="sow_cheat_death.hpp" />
+    <ClInclude Include="sow_cheat_death_recovery.hpp" />
     <ClInclude Include="sow_close_command_attack.hpp" />
     <ClInclude Include="sow_command_activation_trace.hpp" />
     <ClInclude Include="sow_command_gate.hpp" />
@@ -211,9 +213,11 @@
     <ClInclude Include="sow_grunt_command.hpp" />
     <ClInclude Include="sow_grunt_command_native_trace.hpp" />
     <ClInclude Include="sow_grunt_command_probe.hpp" />
+    <ClInclude Include="sow_mask_buffs.hpp" />
     <ClInclude Include="sow_multi_skills.hpp" />
     <ClInclude Include="sow_multi_skill_data.hpp" />
     <ClInclude Include="sow_near_attack_gate.hpp" />
+    <ClInclude Include="sow_nemesis_mission_audit.hpp" />
     <ClInclude Include="sow_query_gateway.hpp" />
     <ClInclude Include="sow_raise_dead_bridge.hpp" />
     <ClInclude Include="sow_resurrection_weapons.hpp" />

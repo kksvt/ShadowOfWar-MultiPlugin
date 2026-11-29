@@ -259,8 +259,7 @@ this evidence. There is still no measured safe maximum number of revenants.
 Complete selected disassemblies and decoded configuration evidence are in
 `work/ai-limits-20261119/`. `work/research_ai_limits_db.py` extracts the relevant
 records and checks all 16 configurations against the native inequalities.
-Earlier contextual live evidence is linked from
-[the native-selection follow-up](COMMAND-NATIVE-SELECTION-FOLLOWUP-20261118.md)
-and [the activation guide](COMMAND-ACTIVATION-TRACE.md). This report supersedes
+Earlier contextual live evidence is summarized in
+[the activation guide](COMMAND-ACTIVATION-TRACE.md). This report supersedes
 the earlier uncertainty about getter mapping and independent slot allocation;
 it does not supersede the raw historical captures.

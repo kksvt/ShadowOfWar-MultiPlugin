@@ -17,8 +17,17 @@ is in hooks.cpp; changing it requires rebuilding and restarting the game.
 | Rally | Allied Orc/Olog grunts approach the player, with temporary participant markers |
 | Multi-equip | Selecting purchased upgrades preserves already-equipped purchased siblings |
 | Wraith Burn | Y + Raise Dead; native animation/timing; modified mask casts omit summons/cleanup; native fire/poison with private blue palette; temporary all-source elemental vulnerability; configurable radii (6.5/9 m) |
-| Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; diagnostics off |
-| Cheating Death (experimental) | 100% ordinary eligible rolls and repeat scars; requested 2-minute new-request delay, end-to-end timing unverified; v2 observes death-event/queue handoff |
+| Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; temporarily disabled in current configuration |
+| Empress / General mask buffs | User-confirmed free chains and General curse rewards; optional Empress spectral chain-trap restoration is a gameplay trial |
+| Army orders (experimental) | User-confirmed Warchief/Overlord orders and expanded reinforcements; configurable additional slots, default six; expanded mission save/reload remains unverified |
+| Nemesis mission diagnostic | Optional lifecycle observation and transition-only generation gate/activity summaries; background-written file readable during play; cancellation cause still under investigation |
+| Automatic Nemesis missions (experimental) | Ordinary target five, budget two; user-confirmed generation; maintenance-driven attempts every 15s, native empty cooldown-table repair; v10.75 adds scoped absent-position cleanup protection, awaiting travel test |
+| Cheating Death (experimental) | Configured chance covers selected eligible entries; repeat scars; request timer; ordinary/transformation retry and optional F10 recovery. Enabled in the current user configuration. |
+| Plague-Bringer hood | Protect an equipped native Blight hood from the poison scar's higher-priority empty helmet; user-confirmed working |
+| Stormbringer additions | Future native transformations gain cursed skin and Raise Dead/self-resurrection; preserve title and arm; gameplay test pending |
+| Higher-level recruitment | Talion can recruit otherwise eligible higher-level Orc/Olog captains; configurable displayed follower cap, default 85, bounded by native character maximum. See [recruitment](RECRUITMENT.md). |
+| Captain trait growth (experimental) | Native rolls through level 85; restores entirely missing progression metadata for eligible existing garrison followers on their next level change. See [trait growth](TRAIT-GROWTH.md). |
+| Debug captain console (experimental) | Independent commands: full captain intel, native ambush/return queue inspection, role/scar/personality listings, runtime Cheat Death chance, optional spawn personality, empty-seat creation with protected native dead-seat reuse, forced returns with 31 mapped native special-title rewards and scoped requested-title duplication/priority exceptions, and 5% Forge Destroyer offer trial; reward gameplay test pending |
 | Defender repair | Automatic imported-roster normalization, trait/effect cleanup, outgoing-damage suppression, optional Awe/mortal vulnerabilities |
 | Support export | Automatic imported-roster JSONL snapshots and additional F8 captures |
 
@@ -36,6 +45,7 @@ is known.
 | Hold Left Shift+X; release X | Aim and issue the group attack |
 | Z | Rally allies, without Shift |
 | Hold Y + normal Raise Dead input | Replace resurrection with Wraith Burn; keep Y held through the cast; modified mask casts omit summons/cleanup |
+| F10, game focused in free-roam | Consume an optional personal Cheating Death recovery file; otherwise no recovery |
 | F8, game focused | Uruk snapshot; in menus, hold while opening a profile card if needed |
 | Open conquest overview/cards | Automatic imported-roster repair; no repair hotkey |
 
@@ -53,6 +63,9 @@ Forced Awe, defender diagnostics and support exports remain configured;
 enableDefenderRepair=false for the current local trial. Re-enable it for
 imported-defender repair. Console initialization no longer overrides mouse
 selection/QuickEdit; normal console-host selection preferences apply.
+V10.80 routes plugin console output and input echo through a bounded background
+writer. Text selection can pause the display without blocking gameplay; prolonged
+backlogs drop console messages. Existing file logs remain separate.
 
 The v10.21 experimental `prioritizeCommandTarget=true` gives the current owned
 enemy first consideration in native actor selection, addressing observed target
@@ -63,15 +76,24 @@ circling fix. Crowded captures distinguish native target suspension from a
 separate pending-reactivation stall.
 See [the trial notes](COMMAND-TARGET-PRIORITY-TRIAL.md) for scope and live testing.
 
-**Development default:** debugPlayerInvincibility=true suppresses finite positive
-calculated player damage. Disable for ordinary play. It does not prevent every
+Current configuration has debugPlayerInvincibility=false and
+enableElvenLightBrand=false, as requested. The optional damage protection only
+suppresses finite positive calculated player damage; it does not prevent every
 scripted death or environmental failure. Other options remain in hooks.cpp.
 
-Cheating Death uses the requested experimental 2-minute / 100% preset in
-hooks.cpp. `-1` retains the native delay/chance; repeat-scar tuning and diagnostics
+Army orders default to enableArmyLeaderCommands=true, missionAmbusherLimit=6
+and armyOrderDiagnostics=true for the v2 test. The limit counts additional
+followers in AmbushGroup, BackupGroup and Backup2Group, excluding
+the main attacker; 2..20 is supported and -1 retains the native list. See
+[the prototype guide](ARMY-ORDERS.md) before testing expanded missions.
+
+Cheating Death tuning is enabled in hooks.cpp with experimental settings
+of 2 minutes / 100%. `-1` retains the native delay/chance; repeat-scar tuning and diagnostics
 have separate switches. This affects eligible main-campaign members, excluding
 imported online and DLC factions. The delay applies when the native engine creates a request, not directly at
-death; that handoff and end-to-end timing are under investigation. It is not a
+death; one captain's live request expiry and resurrection have now been observed.
+Four targeted recovery returns were confirmed in game, and a fresh deferred
+duplicate request was observed being queued. It is not a
 guaranteed appearance time. See [the guide](CHEATING-DEATH.md). Defender repair
 remains on hold, with its current configuration unchanged.
 
@@ -87,6 +109,15 @@ remains on hold, with its current configuration unchanged.
 | [Engine AI limits](ENGINE-AI-LIMITS.md) | Shared 256-slot subsystem, selection quotas, rotating task grants and population limits |
 | [Shadow of Mordor remnants](SHADOW-OF-MORDOR-LEFTOVERS.md) | Retained Wraith Burn chain, area branding, Ghûl domination and repurposed legacy names |
 | [Elven Light branding](ELVEN-LIGHT-BRAND.md) | Complete; non-elemental/freezing scope, native SetBrand integration and guards |
+| [Empress chain traps](EMPRESS-CHAIN-TRAPS.md) | Unused Wraith Stun trap restoration, configuration and test |
+| [Mask buffs](MASK-BUFFS.md) | Empress free chains, General curse explosions, native paths and first test |
+| [Army orders](ARMY-ORDERS.md) | Owned leader command eligibility, configurable ambush slots and first gameplay test |
+| [Nemesis mission diagnostic](NEMESIS-MISSION-AUDIT.md) | v10.67 observation build and fast-travel capture instructions |
+| [Nemesis mission lifecycle](NEMESIS-MISSION-LIFECYCLE.md) | Captured travel removal; v10.75 absent-position protection, native expiry/conflict and Cheating Death evidence |
+| [Automatic Nemesis missions](NEMESIS-MISSION-GENERATION.md) | v10.74 maintenance retries, native cooldown initialization, optional slots and reservation guards |
+| [Plague-Bringer hood](PLAGUE-HOOD.md) | Poison empty-helmet conflict, scoped cosmetic fix and test |
+| [Stormbringer additions](STORMBRINGER-NECROMANCY.md) | Cursed skin and full necromancy after the native transformation |
+| [Forced return rewards](FORCED-RETURN-REWARDS.md) | Special-title reward mappings, native spawn timing, compatibility and test instructions |
 | [Cheating Death](CHEATING-DEATH.md) | Native odds, interaction scores, return timer, repeat-scar policy, configuration and first gameplay test |
 | [Wraith Burn](WRAITH-BURN.md) | Completed through v10.57; Y binding; diagnostics off by default in v10.58 |
 | [Wraith Burn Curse protection](WRAITH-BURN-CURSE.md) | Native transition/removal evidence, scoped reaction deferral and gameplay test |
@@ -108,6 +139,9 @@ remains on hold, with its current configuration unchanged.
 | [Validation](VALIDATION.md) | Evidence and unresolved limitations |
 
 ## Build and lifecycle
+
+See [Debug console commands](DEBUG-CONSOLE.md) for v10.76 input, examples and
+restrictions. Enter commands in the Windows console, then resume the game.
 
 Use MSVC x64, C++20 and the project's PolyHook2 dependencies. Include hooks.cpp
 and the companion sow_*.hpp headers together. Generated command gateways require
