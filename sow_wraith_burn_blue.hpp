@@ -12,6 +12,9 @@ using ReleaseFn = void(__fastcall*)(Address);
 using BindFn = void(__fastcall*)(Address, unsigned, const Address*);
 inline GpuFn originalGpu = nullptr;
 inline ModelFn originalModel = nullptr;
+// Optional model-creation observer. Share this native entry rather than stack
+// a second detour when another feature owns a different FX model clone.
+inline void(*modelObserver)(Address,Address)=nullptr;
 inline CreateFn create = nullptr;
 inline FloatFn setFloat = nullptr;
 inline ReleaseFn release = nullptr;
@@ -95,6 +98,9 @@ inline void __fastcall Gpu(Address key) {
 inline bool __fastcall Model(Address key, Address context) {
     const auto before = At<Address>(key, 0x48).value;
     const bool result = originalModel(key, context);
+    // Native 3E97E8 returns false even after creating a valid wrapper. Observe
+    // the resulting objects; its return is not a creation-success predicate.
+    if(modelObserver)modelObserver(key,context);
     if (!installed) return result;
     const auto root = ModelRoot(key);
     if (!root.group) return result;

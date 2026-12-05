@@ -1,10 +1,8 @@
-# Empress and General mask additions — v10.102
+# Empress and General mask additions — complete (v10.128)
 
-The prior Empress/glaive/Elven Light effects are user-tested. The General melee
-retaliation and curse-Might additions were also reported working by the user.
-The Empress chain-trap trial is disabled after unreliable results. The new
-Brutalize-kill slowdown was reported working by the user. Execution Elf-shot
-recovery is the new addition awaiting gameplay testing. Requires
+The mask buffs are user-confirmed and marked complete. Routine diagnostics,
+including startup and temporary sword-audit output, are disabled by default.
+The Empress chain-trap trial stays disabled after unreliable results. Requires
 the inspected Windows x64 build and the existing shared
 equipment/area-effect infrastructure. No DLL or game data is included.
 
@@ -18,6 +16,10 @@ native slowdown's AI-detection protection and gameplay test.
 hits, capped by native capacity; zero disables it. It stacks with sword recovery
 and requires `buffMaskOfTheEmpress=true`. See the same guide for native evidence.
 
+Empress also has configurable [timed native chain-damage bonus](EMPRESS-CHAIN-CARRY.md)
+for execution and Shadow Strike kill chains. This replaces the original chain
+formula with one native Raider damage contribution.
+
 ## Behavior and configuration
 
 ```cpp
@@ -26,11 +28,11 @@ constexpr bool buffMaskOfTheGeneral = true;
 constexpr bool maskBuffDiagnostics = false;
 ```
 
-Change settings in hooks.cpp, rebuild x64 and restart. At startup look for
-`[MaskBuffs] v3 installed; Empress=1 General=1`. Equip each mask after loading;
+Change settings in hooks.cpp, rebuild x64 and restart. Routine installation
+messages require diagnostics; failure warnings remain visible. Equip each mask after loading;
 if already wearing it, switch to another cloak and back for the first test.
 
-Empress retains its successive-chain damage bonus. Its extra Focus costs and
+Empress uses the timed chain-damage replacement described above. Its extra Focus costs and
 Focus thresholds become zero for Chain of Shadows (chained Shadow Strike),
 Wraith Execution (chained execution) and Wraith Chain (chained stealth kills).
 This does not unlock skills, refund resources or waive the initiating attack's

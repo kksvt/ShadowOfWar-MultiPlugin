@@ -817,6 +817,7 @@ inline void __fastcall CleanupDetour(Address actor) {
     PLH::FnCast(cleanupTrampoline, static_cast<CleanupFn>(nullptr))(actor);
 }
 inline void(*onPlayerUpdate)()=nullptr; // Optional read-only diagnostic hotkey poll.
+inline void(*onPlayerStatsUpdate)(Address)=nullptr; // Player feature maintenance; game-thread only.
 inline void __fastcall UpdateDetour(Address first, Address actorReference, Address manager, Address fourth) {
     PLH::FnCast(updateTrampoline, static_cast<UpdateFn>(nullptr))(first, actorReference, manager, fourth);
     if (updating) return;
@@ -827,6 +828,7 @@ inline void __fastcall UpdateDetour(Address first, Address actorReference, Addre
     if (!lock.owns_lock()) return;
     updating = true;
     const auto now = GetTickCount64();
+    if(onPlayerStatsUpdate)onPlayerStatsUpdate(binding.stats);
     if(onPlayerUpdate)onPlayerUpdate();
     Advance(now, player);AdvanceRally(now,player);
     const bool rallyDown=(GetAsyncKeyState(rallyKey)&0x8000)!=0;

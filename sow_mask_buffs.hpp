@@ -443,7 +443,7 @@ inline bool Install(bool empress=true,bool general=true,bool log=false) {
     if(general)raise_dead_bridge::creationOverride=&Create;
     if((empress || general) && wraith_burn_vulnerability::formulaHook)wraith_burn_vulnerability::formulaOverride=&Cost;
     char text[220]{};std::snprintf(text,sizeof(text),"v3 installed; Empress=%u General=%u; melee retaliation=100%%; curse hit Might=1; stunned/KD=%u; equip masks after installation",
-        unsigned(empress),unsigned(general),unsigned(general));Log(text,true);
+        unsigned(empress),unsigned(general),unsigned(general));Log(text);
     return true;
 }
 } // namespace sow::mask_buffs

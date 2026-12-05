@@ -1,24 +1,28 @@
-v10.102 / Empress execution Elf-shot recovery
+v10.128 / Mask buffs complete; diagnostics disabled
 
-Complete current source package. Rebuild x64 C++20, restart and re-equip Empress.
-Expected startup: [MaskAttackRewards] v4. All prior/local settings retained.
-Only sow-plugin-current.zip updated. No DLL deployment or live-game writes.
+Complete current source package. Rebuild x64 C++20 and restart.
+Only the sole current ZIP is updated; no local-project/game deployment.
 
-empressExecutionElfshot=3: restore three Elf-shot on a successful execution hit
-against an enemy while Empress is equipped. A kill is not required. Zero disables
-the bonus; also requires buffMaskOfTheEmpress=true. The native ammo cap and HUD
-feedback remain. It stacks with an equipped sword's separate recovery bonus.
-No rewards for misses, allies, other masks, ordinary attacks or the later kill
-event. Empress invisibility stays removed; Brutalize slowdown/free chains remain.
+User-confirmed mask buffs are marked complete in the documentation, including
+the Empress red sword/black-red smoke and native Might coexistence. Unreliable
+Empress chain traps and the optional body outline remain disabled.
 
-The sword donor's native execution categories/resource type are reused. A pure
-native +1 ammo resource with the configured count avoids changing sword variables,
-registering duplicate procs or adding formula hooks. Resource API signature checked.
-No additional detours. Native grant count, cap and UI path traced in IDA.
+empressChainDiagnostics and fellRiderDiagnostics now default to false.
+maskBuffDiagnostics and empressDamageDiagnostics remain false. All other
+startup settings are verified unchanged against the prior package and the
+actual local project. No gameplay tuning changes.
 
-Policy and real native resource ABI tests pass for default/custom/disabled amounts,
-misses/allies, unavailable resources and recursion. Previous slowdown/summon/shared
-event and General/Empress/Fell Rider regressions pass. Full-hooks C++20 /W4 /WX
-checks pass normally and with optional rage recovery. Gameplay recovery test pending.
-User reports the previous Brutalize slowdown working.
-See MASK-ATTACK-REWARDS.md, MASK-BUFFS.md and VALIDATION.md.
+Routine mask installation/equip/reward/FX traces follow the diagnostic flags.
+The temporary independent EmpressSword audit now follows the existing
+empressDamageDiagnostics flag: disabled means no audit arming, controller-count
+polling, or trail/Might audit counters. Palette writes, ownership validation,
+private trail binding, native Might bridge and damage behavior are retained.
+Explicit console tuning/status replies and failure warnings remain available.
+
+Sword/trail/Might/marker/shared blue fixtures and full normal/optional C++20
+/W4 /WX checks passed. Additional mask attack, General, Fell Rider console and
+Empress native-damage regressions passed. Quiet-mode checks verify the visual
+callbacks still operate while diagnostic counters remain idle. Gameplay was
+confirmed before this cleanup; no new live-game deployment was performed.
+See README.md, MASK-BUFFS.md, FELL-RIDER.md, MASK-ATTACK-REWARDS.md,
+EMPRESS-CHAIN-CARRY.md and VALIDATION.md.

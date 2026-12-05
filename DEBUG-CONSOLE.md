@@ -1,7 +1,7 @@
-# Gameplay debug console — v10.98
+# Gameplay debug console — v10.109
 
 Experimental debug tools for the inspected SoW build. Rebuild/restart and look
-for `[SoWDebug] v13 installed`. Set `enableDebugConsole=true` and
+for `[SoWDebug] v14 installed`. Set `enableDebugConsole=true` and
 `enableDebugCommands=true`. Command input is independent of
 `enableCheatDeathTuning`. hooks.cpp includes, installation and removal are wired.
 
@@ -15,6 +15,24 @@ and remains configurable with `forgeChance`, default 5%.
 
 Click the plugin's Windows console, type a command and press Enter. Input is
 queued; return to/resume the game for execution on the native update thread.
+
+Empress chain damage can be tuned during play:
+
+```text
+empressChainDamage 75
+empressChainDamage native
+empressChainStatus
+```
+
+The value is percentage per confirmed chain kill. The replacement uses one
+native Raider damage stat, with the original Empress chain formula suppressed.
+Accepts `native`, `-1`, or 0..10000; 0 disables the replacement bonus. `native`
+selects the equipped mask's original percentage (normally about 33%), not its
+original chain formula. Existing strength updates without extending duration.
+Changes are session-only; `empressChainDamagePercent` sets the startup default.
+`empressChainStatus` reports owned contribution and remaining time.
+`empressDamageDiagnostics` enables relevant `[EmpressDamage]` console output.
+There is no damage overlay. See [Empress damage](EMPRESS-CHAIN-CARRY.md).
 
 Fell Rider damage can also be tuned during play:
 

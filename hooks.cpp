@@ -36,6 +36,7 @@
 #include "sow_fell_rider.hpp"
 #include "sow_fell_rider_rewards.hpp"
 #include "sow_mask_attack_rewards.hpp"
+#include "sow_empress_chain_carry.hpp"
 #include "sow_army_orders.hpp"
 #include "sow_nemesis_mission_audit.hpp"
 #include "sow_nemesis_generation.hpp"
@@ -84,7 +85,7 @@ constexpr bool cheatDeathDiagnostics = true;
 constexpr bool fixPlagueBringerHood = true; // Preserve native role hood against the poison scar's empty helmet.
 constexpr bool buffStormbringerNecromancy = true; // Future Stormbringer transformations: cursed skin + full necromancy.
 constexpr bool restoreEmpressChainTraps = false; // Disabled after the unreliable chain-trap trial.
-constexpr bool empressChainDiagnostics = true; // Equip/first-path messages only; no per-frame logging.
+constexpr bool empressChainDiagnostics = false; // Mask buffs complete; optional chain-trap diagnostics disabled.
 constexpr bool fellRiderBeastDomination = true; // Elven Light converts standard beasts instead of damaging them.
 constexpr bool fellRiderBeastBonuses = true;
 constexpr float fellRiderNearbyDamagePercent = 50.0f;
@@ -95,7 +96,15 @@ constexpr bool fellRiderWrathFeedback = true; // Native Wrath-meter pulse after 
 constexpr bool fellRiderAttackSummons = true; // Spiders on stealth hits, ghuls on execution hits.
 constexpr bool empressBrutalizeSlowMo = true; // Native slowdown after a Brutalize kill; no extra invisibility.
 constexpr unsigned empressExecutionElfshot = 3; // Per successful execution hit; 0 disables this bonus.
-constexpr bool fellRiderDiagnostics = true; // Trial: confirm each native beast conversion.
+constexpr bool empressChainCarry = true;
+constexpr bool empressDamageGlow = false; // Owned green outline marker; no spectral-model visibility changes.
+constexpr float empressDamageGlowFill = 0.85f; // Native 1.1; lower reduces interior opacity/rim coverage. Range 0.05..2.
+constexpr bool empressSwordGlow = true; // Cosmetic CurseSword weapon FX during the Empress damage bonus.
+constexpr bool empressDamageDiagnostics = false; // Console chain state and native damage observations.
+constexpr float empressChainSecondsPerKill = 5.0f;
+constexpr float empressChainMaxSeconds = 30.0f;
+constexpr float empressChainDamagePercent = -1.0f; // Per confirmed chain kill; -1 native rate (~33%), 0 disables bonus.
+constexpr bool fellRiderDiagnostics = false; // Mask buffs complete; beast conversion/reward diagnostics disabled.
 constexpr bool elvenLightBrandDiagnostics = false; // Completed and user-confirmed; diagnostics available when needed.
 constexpr bool buffMaskOfTheEmpress = true; // Free Chain of Shadows, Wraith Execution and Wraith Chain Focus costs.
 constexpr bool buffMaskOfTheGeneral = true; // Curse explosions on glaive hits and plain Elven Light.
@@ -176,7 +185,10 @@ float __fastcall DamageDetour(__int64 context, __int64 a2, char a3, bool* a4) {
     handlingDamage = true;
     const auto base = reinterpret_cast<sow::Address>(GetModuleHandleW(nullptr));
     const auto hit = sow::ReadDamageContext(static_cast<sow::Address>(context), base);
+    sow::empress_chain_carry::Service(hit.source.stats);
+    sow::empress_chain_carry::CalculationScope empressTrace(hit.source.stats);
     float damage = original(context, a2, a3, a4);
+    sow::empress_chain_carry::ObserveDamage(hit.source.stats,hit.definitionPointer.value,damage,a3,empressTrace.trace);
     const bool positiveNativeDamage=std::isfinite(damage) && damage>0.0f;
     [[maybe_unused]] const bool playerTarget = hit.targetPointer.readable && hit.targetPointer.value &&
         (hit.target.type.Named("Player_Character") ||
@@ -386,11 +398,13 @@ void InitHooks() {
     if(!sow::mask_buffs::Install(buffMaskOfTheEmpress,buffMaskOfTheGeneral,maskBuffDiagnostics))
         sow::console::Puts("[MaskBuffs] install failed; native mask behavior retained");
     if(!sow::fell_rider::Install(base,fellRiderBeastDomination || fellRiderBeastBonuses || fellRiderAttackSummons,fellRiderDiagnostics,fellRiderBeastDomination))
-        sow::console::Puts("[FellRider] trial install failed; native Elven Light retained");
+        sow::console::Puts("[FellRider] install failed; native Elven Light retained");
     if(!sow::fell_rider_rewards::Install(base,{fellRiderBeastBonuses,fellRiderNearbyDamagePercent,fellRiderBeastRangeMetres,fellRiderSmallBeastWrath,fellRiderStackDamage,fellRiderWrathFeedback},fellRiderDiagnostics))
         sow::console::Puts("[FellRiderRewards] install failed; beast bonuses unavailable");
     if(!sow::mask_attack_rewards::Install(base,{fellRiderAttackSummons,empressBrutalizeSlowMo && buffMaskOfTheEmpress,buffMaskOfTheEmpress?empressExecutionElfshot:0},maskBuffDiagnostics))
         sow::console::Puts("[MaskAttackRewards] install failed; existing mask bonuses retained");
+    if(!sow::empress_chain_carry::Install(base,{empressChainCarry && buffMaskOfTheEmpress,empressChainSecondsPerKill,empressChainMaxSeconds,empressChainDamagePercent,empressDamageGlow,empressDamageGlowFill,empressSwordGlow},empressDamageDiagnostics))
+        sow::console::Puts("[EmpressCarry] install failed; native chain damage retained");
     if(!sow::empress_chains::Install(base,restoreEmpressChainTraps && buffMaskOfTheEmpress,empressChainDiagnostics))
         sow::console::Puts("[EmpressChains] trial install failed; existing mask bonuses retained");
     if(!sow::army_orders::Install({enableArmyLeaderCommands,missionAmbusherLimit,armyOrderDiagnostics}))
@@ -408,6 +422,7 @@ void InitHooks() {
             sow::console::Puts("[SoWDebug] install failed; console commands unavailable");
     }
 
+
 }
 
 // The caller must prevent execution in all detours before removal/unloading.
@@ -419,6 +434,7 @@ void RemoveHooks() {
     const bool missionAudit = sow::mission_audit::Remove();
     const bool armyOrders = sow::army_orders::Remove();
     const bool empressChains = sow::empress_chains::Remove();
+    const bool empressCarry = sow::empress_chain_carry::Remove();
     const bool maskAttackRewards = sow::mask_attack_rewards::Remove();
     const bool fellRiderRewards = sow::fell_rider_rewards::Remove();
     const bool fellRider = sow::fell_rider::Remove();
@@ -455,9 +471,18 @@ void RemoveHooks() {
     const bool bridge = sow::raise_dead_bridge::Remove();
     const bool summon = sow::summon_probe::Remove();
     const bool damage = RemoveDamageHook();
-    g_pluginHooksRemoved = traitGrowth && recruitLevels && debugCommands && missionGeneration && missionAudit && armyOrders && empressChains && maskAttackRewards && masks && fellRiderRewards && fellRider && cheatDeathRecovery && stormbringer && plagueHood && cheatDeath && elvenBrand && wraithAudit && wraithBlue && wraithFxProbe && wraithFinishers && wraithVulnerability && wraithBurn && spawnAudit && normalization && morale && fleeTrace && defenderRepair && skills && targetPriority && targetCooldown && closeAttack && command && gear && aggression && weapons && might && ring && bridge && summon && damage;
+    g_pluginHooksRemoved = traitGrowth && recruitLevels && debugCommands && missionGeneration && missionAudit && armyOrders && empressChains && empressCarry && maskAttackRewards && masks && fellRiderRewards && fellRider && cheatDeathRecovery && stormbringer && plagueHood && cheatDeath && elvenBrand && wraithAudit && wraithBlue && wraithFxProbe && wraithFinishers && wraithVulnerability && wraithBurn && spawnAudit && normalization && morale && fleeTrace && defenderRepair && skills && targetPriority && targetCooldown && closeAttack && command && gear && aggression && weapons && might && ring && bridge && summon && damage;
     const bool consoleStopped=sow::console::Remove();
     g_pluginHooksRemoved=g_pluginHooksRemoved && consoleStopped;
     if (g_pluginHooksRemoved) g_pluginHooksInstalled = false;
     if (enableDebugConsole && consoleStopped) FreeConsole();
+}
+
+// ExitProcess has already stopped the other threads. Close the std::thread
+// handles without joining under DllMain's loader lock or invoking game cleanup.
+// Explicit unload must instead call ShutdownSoWPlugin before FreeLibrary.
+void AbandonWorkersOnProcessExit() noexcept {
+    const auto abandon=[](std::thread& worker) noexcept {if(worker.joinable()){try{worker.detach();}catch(...){}}};
+    abandon(sow::console::worker);
+    abandon(sow::debug_commands::reader);abandon(sow::mission_audit::writer);
 }

@@ -1,4 +1,4 @@
-# Mask attack rewards — v10.102
+# Mask attack rewards — complete (v10.128)
 
 The Mask of the Fell Rider requests friendly spiders on successful stealth hits
 and friendly ghuls on successful execution hits. The Mask of an Empress now
@@ -16,9 +16,10 @@ Both Empress rewards also require `buffMaskOfTheEmpress=true`. The former
 cast costs and bindings remain. Empress chain traps stay disabled.
 
 Rebuild using all files in the current source ZIP, restart, then switch to another
-cloak and back to the mask being tested. Look for `[MaskAttackRewards] v4 installed`.
+cloak and back to the mask being tested. Routine startup output is disabled.
 `maskBuffDiagnostics=true` optionally logs reward requests; the current setting
-remains false.
+remains false. The mask buffs are user-confirmed and marked complete; explicit
+console tuning/status replies and failure warnings remain available.
 
 ## Empress: execution Elf-shot recovery
 
@@ -120,3 +121,11 @@ V10.102 adds execution recovery fixtures for default/custom/disabled amounts,
 misses and allied targets, missing resources, recursive dispatch and the real
 native resource-grant ABI. Previous slowdown/summon/shared-hook tests and both
 full-hooks compiler checks pass. Actual recovery still needs gameplay testing.
+
+## Timed chain damage (v10.108)
+
+[Empress damage](EMPRESS-CHAIN-CARRY.md) replaces the original chain formula with
+one native Raider damage contribution. Confirmed chain kills determine strength
+and duration; default duration is five seconds per kill, capped at thirty.
+Console commands control the percentage and report status. Other attack rewards
+remain unchanged.

@@ -15,7 +15,7 @@ using Registry=std::array<Grant,8>;
 inline Registry grants{};inline std::mutex mutex;
 inline std::atomic<std::shared_ptr<const Registry>> registry{std::make_shared<const Registry>()};
 inline std::atomic<bool> active{false};inline std::atomic<unsigned> logged{0};
-inline bool installed=false,diagnostics=true;
+inline bool installed=false,diagnostics=false;
 inline Address image=0;inline Observer previousBefore=nullptr,previousAfter=nullptr;
 inline PredicateFn originalPredicate=nullptr;inline ParamsFn originalParams=nullptr;
 inline IncludedFn included=nullptr;inline EraseFn erase=nullptr;
@@ -132,7 +132,7 @@ inline bool Remove(){
     {std::lock_guard<std::mutex> lock(mutex);grants={};Publish();}
     previousBefore=previousAfter=nullptr;originalPredicate=nullptr;originalParams=nullptr;included=nullptr;erase=nullptr;return true;
 }
-inline bool Install(Address base,bool enabled=true,bool log=true){
+inline bool Install(Address base,bool enabled=true,bool log=false){
     if(installed || hooks[0] || hooks[1])return false;
     diagnostics=log;if(!enabled)return true;
     if(!mask_buffs::installed || !mask_buffs::empressEnabled)return false;
@@ -153,6 +153,6 @@ inline bool Install(Address base,bool enabled=true,bool log=true){
     included=reinterpret_cast<IncludedFn>(base+0x1A7BF8C);erase=reinterpret_cast<EraseFn>(base+0x79A1D4);
     previousBefore=ring_might::beforeApplyObserver;previousAfter=ring_might::afterApplyObserver;
     ring_might::beforeApplyObserver=&Before;ring_might::afterApplyObserver=&After;installed=true;
-    Log("v1 trial installed; Empress gains unused Wraith Stun chain trap; re-equip mask after startup",true);return true;
+    Log("v1 trial installed; Empress gains unused Wraith Stun chain trap; re-equip mask after startup");return true;
 }
 } // namespace sow::empress_chains

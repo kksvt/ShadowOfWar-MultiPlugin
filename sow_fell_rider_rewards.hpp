@@ -199,6 +199,6 @@ inline bool Install(Address base,Config requested={},bool log=false){
     // Optional seed from the already-owned command cache; no roster/world scan.
     if(sharedActors){std::array<grunt_command::Binding,512> copy;{std::lock_guard<std::mutex> lock(grunt_command::stateMutex);copy=grunt_command::enemies;}
         for(const auto& entry:copy)if(entry.stats)Observe(entry.stats);}
-    char line[300]{};std::snprintf(line,sizeof(line),"v2 installed; allied beast deaths: graug/drake full Wrath, others %.1f; nearby-beast damage +%.1f%% within %.1fm; stacking=%s; Wrath pulse=%s",config.smallBeastWrath,damagePercent.load(),config.rangeMetres,stackDamage.load()?"additive":"off",wrathHUD?"on":"off");Log(line,true);return true;
+    char line[300]{};std::snprintf(line,sizeof(line),"v2 installed; allied beast deaths: graug/drake full Wrath, others %.1f; nearby-beast damage +%.1f%% within %.1fm; stacking=%s; Wrath pulse=%s",config.smallBeastWrath,damagePercent.load(),config.rangeMetres,stackDamage.load()?"additive":"off",wrathHUD?"on":"off");Log(line);return true;
 }
 } // namespace sow::fell_rider_rewards

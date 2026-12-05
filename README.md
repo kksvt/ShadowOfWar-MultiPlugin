@@ -18,8 +18,8 @@ is in hooks.cpp; changing it requires rebuilding and restarting the game.
 | Multi-equip | Selecting purchased upgrades preserves already-equipped purchased siblings |
 | Wraith Burn | Y + Raise Dead; native animation/timing; modified mask casts omit summons/cleanup; native fire/poison with private blue palette; temporary all-source elemental vulnerability; configurable radii (6.5/9 m) |
 | Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; temporarily disabled in current configuration |
-| Fell Rider | Non-damaging Elven Light beast domination; nearby allied beast deaths grant full Wrath for graugs/drakes or 20 for other beasts, with native meter pulse; configurable +50% nearby-beast damage with optional additive stacking and console tuning (default 20m). Ghul/spider conversion and latest additions need testing. See [Fell Rider](FELL-RIDER.md). |
-| Empress / General mask buffs | Free chains and General curse rewards; Empress Brutalize-kill slow motion, execution Elf-shot recovery and Fell Rider spider/ghul summons await gameplay testing. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Empress chain traps remain disabled. |
+| Fell Rider | Complete; non-damaging Elven Light beast domination, allied-beast death Wrath with native meter pulse, configurable nearby-beast damage and spider/ghul attack summons. Diagnostics off; console tuning retained. See [Fell Rider](FELL-RIDER.md). |
+| Empress / General mask buffs | Complete; free chains, General curse rewards, Empress Brutalize-kill slow motion, execution Elf-shot and timed native chain damage. Red sword/black-red smoke coexist with Might; optional green outline retained. Diagnostics off. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Unreliable Empress chain traps remain disabled. |
 | Army orders (experimental) | User-confirmed Warchief/Overlord orders and expanded reinforcements; configurable additional slots, default six; expanded mission save/reload remains unverified |
 | Nemesis mission diagnostic | Optional lifecycle observation and transition-only generation gate/activity summaries; background-written file readable during play; cancellation cause still under investigation |
 | Automatic Nemesis missions (experimental) | Ordinary target five, budget two; user-confirmed generation; maintenance-driven attempts every 15s, native empty cooldown-table repair; v10.75 adds scoped absent-position cleanup protection, awaiting travel test |
@@ -160,3 +160,15 @@ stable offsets. These docs assign no license to code or dependencies.
 
 [DLC bonus catalogue](DLC-BONUS-CATALOG.md) lists researched Galadriel/Baranor
 gear effects, reused main-game mechanics and uncertain/dormant records.
+
+[Empress damage](EMPRESS-CHAIN-CARRY.md): one timed native Raider damage stat,
+with the original Empress chain formula suppressed. Configurable percentage per
+confirmed chain kill, five seconds per kill, thirty-second cap. Console tuning,
+status and diagnostics replace the removed damage overlay. The green outline and
+damage including chained attacks are user-confirmed; the independent CurseSword
+red sword, black/red smoke and player-scoped native Might coexistence are user-confirmed.
+
+Mask buffs are complete. All related diagnostic settings default to false,
+including the temporary first-bonus sword audit. Routine mask installation,
+equip, reward and FX trace messages are quiet. Explicit console-command replies
+and installation/failure warnings remain available; gameplay tuning is unchanged.

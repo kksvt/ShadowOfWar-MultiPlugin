@@ -108,7 +108,8 @@ inline void OnEvent(Address event){
     Log(empress?"Empress: native slow motion requested after Brutalize kill":execution?
         "Fell Rider: native ghul summon requested on execution hit":"Fell Rider: native spider summon requested on stealth hit");
 }
-inline Address __fastcall Event(Address first,Address event){const auto result=originalEvent(first,event);OnEvent(event);return result;}
+inline Address __fastcall Event(Address first,Address event){const auto result=originalEvent(first,event);OnEvent(event);
+    if(masks::eventObserverAfter)masks::eventObserverAfter(event);return result;}
 inline bool Remove(){
     if(hook){if(!hook->unHook())return false;hook.reset();}if(!gateway.Remove())return false;
     if(shared && masks::eventObserverAfter==&OnEvent)masks::eventObserverAfter=previousEvent;
@@ -135,6 +136,6 @@ inline bool Install(Address base,Config requested={},bool log=false){
     gainElfshot=config.empressExecutionElfshot?reinterpret_cast<masks::ResourceFn>(base+0xE93AB0):nullptr;
     categoryValue=reinterpret_cast<masks::OneRecord>(base+0x2774B4);done=reinterpret_cast<masks::DoneFn>(base+0x2774A8);installed=true;
     char line[260]{};std::snprintf(line,sizeof(line),"v4 installed; Fell Rider summons=%u; Empress Brutalize-kill slow motion=%u; execution Elf-shot=%u; no Empress Vanish grants",
-        unsigned(config.fellRiderSummons),unsigned(config.empressBrutalizeSlowMo),config.empressExecutionElfshot);Log(line,true);return true;
+        unsigned(config.fellRiderSummons),unsigned(config.empressBrutalizeSlowMo),config.empressExecutionElfshot);Log(line);return true;
 }
 } // namespace sow::mask_attack_rewards

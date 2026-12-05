@@ -138,6 +138,6 @@ inline bool Install(Address base,bool enable=true,bool log=false,bool convert=tr
     ring_might::beforeApplyObserver=&Before;ring_might::afterApplyObserver=&After;
     nativeBrand=convert?reinterpret_cast<BrandFn>(base+0xE8B5C0):nullptr;installed=true;
     Log(convert?"v2 installed; Fell Rider Elven Light dominates standard beasts without damaging them; re-equip mask":
-        "v2 equipment tracking installed; Elven Light beast conversion disabled",true);return true;
+        "v2 equipment tracking installed; Elven Light beast conversion disabled");return true;
 }
 } // namespace sow::fell_rider

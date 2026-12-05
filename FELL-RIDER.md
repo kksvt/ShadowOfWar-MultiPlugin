@@ -1,4 +1,4 @@
-# Fell Rider beast bonuses — v10.99
+# Fell Rider beast bonuses — complete (v10.128)
 
 While the regular Mask of the Fell Rider is equipped, beasts reached by player
 Elven Light are sent through the native SetBrand action instead of that tick's
@@ -13,14 +13,15 @@ constexpr float fellRiderBeastRangeMetres = 20.0f;
 constexpr float fellRiderSmallBeastWrath = 20.0f;
 constexpr bool fellRiderStackDamage = false;
 constexpr bool fellRiderWrathFeedback = true;
-constexpr bool fellRiderDiagnostics = true;
+constexpr bool fellRiderDiagnostics = false;
 ```
 
 The current package matches the user's local 50% damage setting; stacking remains
 off. `fellRiderDamage` can change it during play.
 
 Use all files in the current package, rebuild x64 C++20 and restart.
-Expected startup: `[FellRider] v2 installed` and `[FellRiderRewards] v2 installed`.
+The mask buffs are marked complete. Routine startup/conversion/reward diagnostics
+are disabled; explicit console tuning/status replies and failure warnings remain.
 Re-equip the mask after loading
 so its affix application is observed. The original elemental-graug summon bonus
 remains. The Empress chain-trap trial remains disabled, matching the user's
@@ -122,7 +123,7 @@ Already branded beasts are not rebranded and also receive no native hit.
 
 First test one ordinary caragor, then a graug/drake, then ghuls/spiders if available.
 Observe health before/after and whether they turn friendly and attack enemies.
-Diagnostics print the exact character type and confirmed/unconfirmed native
+Optional diagnostics print the exact character type and confirmed/unconfirmed native
 branded flag. Conversion is immediate at the hit handoff. If it is unconfirmed,
 this handler still skips the Elven Light attack; it does not damage the target
 as a fallback. Other attacks, existing damage-over-time effects, allied attacks
@@ -131,10 +132,10 @@ and world hazards remain able to damage it. No resurrection of dead beasts.
 Native AOE filtering still applies before our callback, including range/height,
 alive/alignment and any tick-specific exclusions. A distant airborne drake or
 an actor never collected by the native AOE is not scanned or pulled in globally.
-Each species needs gameplay verification. Native branding is not a promise of
+Native branding is not a promise of
 permanent following, extra mount controls or preservation through region unload;
-in particular ghul/spider follower AI needs testing. No custom follower AI is
-installed by this trial.
+ghul/spider behavior still follows the native AI. No custom follower AI is
+installed by this feature.
 
 ## Native evidence and implementation
 
@@ -149,7 +150,7 @@ player/actor backlinks, stat variables and manager are revalidated.
 branch is supported explicitly and avoids the player's ordinary brand-target
 whitelist. `1406853F0` performs the native brand operation using the local player
 for allegiance/AI changes; `140685124` performs the remaining native updates.
-This trial uses that native operation on validated standard beast NPCs; it does
+This feature uses that native operation on validated standard beast NPCs; it does
 not write alignment, roster entries or the branded flag manually. It checks the
 actor handle/backlinks and reads the resulting branded flag for confirmation.
 

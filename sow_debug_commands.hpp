@@ -4,6 +4,7 @@
 #include "sow_console_inspect.hpp"
 #include "sow_forced_return_rewards.hpp"
 #include "sow_fell_rider_rewards.hpp"
+#include "sow_empress_chain_carry.hpp"
 #include <thread>
 #include <string>
 #include <sstream>
@@ -372,7 +373,18 @@ inline void Execute(const std::string& line){
     std::istringstream stream(line);std::vector<std::string> args;std::string token;
     while(stream>>token){if(args.size()==4){Print("too many arguments");return;}args.push_back(token);}
     if(args.empty())return;const auto& cmd=args[0];
-    if(cmd=="help"){Print("revealIntel [all]; listAmbushes [page]; listCheatDeath [page]; spawnCaptain <Role> [orc|olog] [Personality]; forceCheatDeath <Scar|Role> [Role]; forceCheatDeath off; listTitles [filter|-] [page]; listScars [filter|-] [page]; listPersonalities [filter|-] [page]; cheatDeathChance <-1|0..100>; forgeChance <0..100>; fellRiderDamage <0..10000>; fellRiderStacking <on|off>; fellRiderStatus; status");return;}
+    if(cmd=="empressChainDamage" || cmd=="empressChainStatus"){
+        namespace ec=empress_chain_carry;
+        if(cmd=="empressChainDamage"){
+            try{if(args.size()!=2)throw 1;std::size_t end=0;const float value=args[1]=="native"?-1.0f:std::stof(args[1],&end);
+                if((args[1]!="native" && end!=args[1].size()) || !std::isfinite(value) || (value!=-1 && (value<0 || value>10000)))throw 1;
+                if(!ec::SetDamagePercent(value)){Print("Empress chain tuning unavailable; percentage unchanged");return;}
+            }catch(...){Print("syntax: empressChainDamage <native|-1|0..10000>; percentage per confirmed chain kill; native selects original percentage, not original formula; 0 disables damage bonus");return;}
+        }else if(args.size()!=1){Print("syntax: empressChainStatus");return;}
+        ec::Status();
+        return;
+    }
+    if(cmd=="help"){Print("revealIntel [all]; listAmbushes [page]; listCheatDeath [page]; spawnCaptain <Role> [orc|olog] [Personality]; forceCheatDeath <Scar|Role> [Role]; forceCheatDeath off; listTitles [filter|-] [page]; listScars [filter|-] [page]; listPersonalities [filter|-] [page]; cheatDeathChance <-1|0..100>; forgeChance <0..100>; fellRiderDamage <0..10000>; fellRiderStacking <on|off>; fellRiderStatus; empressChainDamage <native|-1|0..10000>; empressChainStatus; status");return;}
     if(cmd=="fellRiderStatus" || cmd=="fellRiderDamage" || cmd=="fellRiderStacking"){
         namespace fr=fell_rider_rewards;
         if(cmd=="fellRiderStatus"){
@@ -561,6 +573,6 @@ inline bool Install(){
     if(!returns::Install(image))Print("native special-return reward service unavailable: signature/hook check failed; ordinary console commands remain available");
     stopping.store(false);installed=true;
     try{reader=std::thread(&InputLoop);}catch(...){Remove();return false;}
-    Print("v13 installed; Fell Rider damage/stacking commands; forced-return death status; type help; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
+    Print("v14 installed; Empress chain damage and Fell Rider damage/stacking commands; forced-return death status; type help; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
 }
 } // namespace sow::debug_commands
