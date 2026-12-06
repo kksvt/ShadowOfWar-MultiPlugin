@@ -51,7 +51,7 @@ weapon types simultaneously onto one grunt.
 ## Integration and validation
 
 Configuration is `multiEquipSkillUpgrades` and `multiSkillDiagnostics` in
-`hooks.cpp`. The module is `sow_multi_skills.hpp`, with generated mapping data
+`sow_settings.hpp` under `sow::settings::skills`. The module is `sow_multi_skills.hpp`, with generated mapping data
 in `sow_multi_skill_data.hpp` and the selection observer in
 `sow_resurrection_weapons.hpp`. Failed installation retains native skill selection
 without disabling other features. Removal includes the new hook's result.

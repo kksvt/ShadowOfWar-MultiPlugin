@@ -1,4 +1,4 @@
-# Empress chain damage — complete (v10.128)
+# Empress chain damage — v10.132
 
 The Empress now grants one timed native Raider/Marauder damage contribution.
 The original Empress chain-damage formula is suppressed while this feature is
@@ -32,7 +32,7 @@ empressChainStatus
 
 Commands run on the game thread after returning to the game. Tuning updates the
 existing contribution without refreshing its expiry. Settings are session-only;
-edit hooks.cpp for startup defaults. Status prints the rate, counted kills,
+edit sow_settings.hpp for startup defaults. Status prints the rate, counted kills,
 owned bonus and remaining seconds. `empressDamageDiagnostics` logs equipment,
 confirmed chain kills, expiry and player chain damage calculations (including zero results and all a3 values),
 and other player calculations while the bonus is active
@@ -56,8 +56,17 @@ for ten seconds. If its kill notification was delayed/missing, the first
 observed positive-counter kill grants +100% for five seconds. Distinct victims
 at the same counter count; repeat notifications for the same identity do not.
 
-Each accepted kill refreshes duration to `min(kills * secondsPerKill, maxSeconds)`.
-An independent opener does not refresh or strengthen the existing bonus. Death,
+New qualifying chains add their kills to the existing bonus if its timer has
+not expired, including when switching between execution, Shadow Strike and
+stealth chains. Each chain credits its observed opener and subsequent kills
+only once. For example, a three-kill bonus followed by a new two-kill chain
+becomes a five-kill bonus. A shorter chain cannot reduce an active bonus.
+
+Each accepted chain kill refreshes duration to
+`min(accumulatedKills * secondsPerKill, maxSeconds)` (default five seconds per
+kill, capped at thirty seconds from the latest accepted kill). An independent
+opener does not refresh or strengthen the existing bonus unless it develops
+into a chain. Expiry resets the accumulated count before a new kill is handled. Death,
 expiry and unequipping remove the owned contribution. The original chain stat
 is restored before native gear removal/reapplication and explicit plugin shutdown.
 Reused/stale actor contexts are not written through.
@@ -135,12 +144,18 @@ execution or Shadow Strike chain against a captain while status shows it active.
 Capture `[EmpressDamage]` lines from before the opener through the final hit.
 This distinguishes missing paths from delayed kill dispatch or precomputed damage.
 
-## CurseSword weapon indicator (complete; red blade/trail and Might coexistence)
+## CurseSword weapon indicator (blue blade/purple trail; Might coexistence)
 
 `empressSwordGlow=true` requests a cosmetic sword effect while the Empress
 damage contribution is positive. It is independent of the green body outline
 (`empressDamageGlow`), currently disabled. Damage diagnostics also default to
 false. No curse damage/status or combat buff is granted.
+
+V10.132 swaps the mask colour assignments: Empress now uses the stock blue
+blade palette 1 with dark-purple smoke/flames, while Fell Rider uses the red
+blade/trail palette 5. The earlier red-colour findings below describe the shared
+implementation, which remains available as Rider's scheme. Damage, intensity
+scaling, native Might coexistence and the v10.131 lifetime fix are unchanged.
 
 The shipped CurseSword sequence is also Dark Talion's native Might-ready sword
 effect. Its material controller sets WeaponEmissiveScale=1 and EmissiveLUT=4.
@@ -186,15 +201,30 @@ If the group is not registered at creation, later synchronization can bind it.
 The receiver's C8 setter must be native 0x1B4564; its queue owner is at +0x140.
 Other layouts are rejected. Native 0x4C37C4 creates the parameter handle;
 SetParamFloat and SetParamVector populate it, C8 retains its queued block and
-0x1BF718 releases our temporary reference. No shared material or texture edits.
+V10.131 releases our temporary handle through 0x1BF718 before the FX callback
+returns. Activation cleanup clears only cached identities and makes no material
+handle calls. The v10.130 retained-handle update path has been removed. No shared
+material or texture edits.
 
 A bounded key/frame/draw cache prevents duplicate overlays and repeated native
 allocation attempts after a failure. New draw objects receive fresh overlays;
 expiry/player change clears the cache. Native render objects own retained
 blocks until destruction, with no callbacks or borrowed data stored in them.
-Trail-hook installation failure retains the working red blade and reports it.
+Trail-hook installation failure retains the selected blade palette and reports it.
 Unrelated actors and other curse effects remain outside this private scope.
 The player's normal Might visuals follow the scoped sequence bridge below.
+
+V10.130 shares this controller with Fell Rider's weighted-beast bonus. Only the
+mask that owns the active indicator can clear it; an inactive Empress update
+does not cancel Rider's effect. V10.132 uses palette 5 (red) for Rider; Empress
+uses blue blade emission and a dark-purple trail because no native purple blade palette
+exists. Both use `1 + min(3, log2(1 + activeBonusPercent/100))` visual strength.
+The blade writes k_fWeaponEmissiveScale only when its private controller exposes
+that exact hashed parameter; the trail samples a scaled RGB tint at draw
+creation. Existing trail draws are no longer retinted as the bonus changes.
+This does not alter
+damage, alpha, lifetime, or global palettes. New appearance/intensity awaits
+gameplay confirmation; the earlier red colour is user-confirmed.
 
 ### Native Might coexistence
 

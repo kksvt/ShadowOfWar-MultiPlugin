@@ -80,10 +80,10 @@ dispatch, cooldown bypass and native return forwarding are retained.
 
 Define SOW_ENABLE_COMMAND_RAGE_RECOVERY in project preprocessor definitions to
 compile the fallback. Without the macro, the header contains no implementation
-and hooks.cpp has no recovery installation or options. With the macro,
+and neither the lifecycle table nor settings header includes rage recovery. With the macro,
 releaseStalledCommandedGrunts=true enables it by default;
 enrageReleasedCommandedGrunts=true also requests native rage after release.
-Both are configured in hooks.cpp. gruntCommandStallMs sets the idle delay in
+Both are configured in sow_settings.hpp. gruntCommandStallMs sets the idle delay in
 milliseconds (default 3000). Zero triggers on the first qualifying sample;
 thresholds at or above the 15-second order watchdog may never be reached.
 Rebuild/restart after changing it. This is an experimental heuristic, not a

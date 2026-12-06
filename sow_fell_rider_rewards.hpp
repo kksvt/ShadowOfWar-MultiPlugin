@@ -1,11 +1,14 @@
 #pragma once
 #include "sow_fell_rider.hpp"
 #include "sow_grunt_command.hpp"
+#include "sow_empress_sword_fx.hpp"
 
 namespace sow::fell_rider_rewards {
 namespace rider=fell_rider;namespace masks=mask_buffs;namespace vulnerability=wraith_burn_vulnerability;
-struct Config {bool enabled=true;float damagePercent=50,rangeMetres=20,smallBeastWrath=20;bool stackDamage=false,wrathFeedback=true;};
-inline Config config{};inline bool installed=false,diagnostics=false;
+struct Config {bool enabled=true;float damagePercent=50,rangeMetres=20,smallBeastWrath=20;bool stackDamage=false,wrathFeedback=true;
+    bool weighted=false;float smallPercent=5,caragorPercent=15,graugPercent=50,drakePercent=100;bool swordGlow=false,observeWhenDisabled=false;};
+inline Config config{};inline bool installed=false,diagnostics=false,damageDiagnostics=false;
+inline void(*damageOutput)(const char*)=nullptr;
 inline std::atomic<float> damagePercent{50};inline std::atomic<bool> stackDamage{false};
 inline bool SetDamagePercent(float value){if(!installed || !config.enabled || !std::isfinite(value)||value<0||value>10000)return false;
     damagePercent.store(value);return true;}
@@ -28,6 +31,7 @@ inline void Feedback(Address meter,float before,float maximum){
     const auto hud=hudManager();if(hud)wrathHUD(hud,after.value,maximum,true);
 }
 inline void(*previousObserve)(Address)=nullptr;inline void(*previousCleanup)(Address)=nullptr;inline void(*previousEvent)(Address)=nullptr;
+inline void(*previousUpdate)(Address)=nullptr;
 inline Policy previousFormula=nullptr;
 enum class FormulaOwner {None,Wraith,Mask,Own};inline FormulaOwner formulaOwner=FormulaOwner::None;
 inline bool sharedActors=false,sharedEvent=false;
@@ -37,10 +41,36 @@ struct Beast {Address actor=0,stats=0;std::uint32_t handle=0;bool paid=false;};
 inline std::array<Beast,256> beasts{};inline std::mutex beastMutex;inline unsigned replaceSlot=0;
 inline ULONGLONG(*clock)()=&GetTickCount64;inline std::atomic<ULONGLONG> nextScan{0};
 inline std::atomic<Address> lastSource{0};inline std::atomic<bool> nearby{false};inline std::atomic<unsigned> nearbyCount{0};inline std::mutex auraMutex;
+inline std::atomic<float> nearbyTotal{0},nearbyMaximum{0};
 struct Resources {Address variables=0,predicate=0,resource=0,formula=0;};inline thread_local Resources resources{};
 inline thread_local Address grantVariables=0,grantFormula=0;inline thread_local float grantAmount=0;
 inline void Log(const char* text,bool force=false){if(!force&&!diagnostics)return;
     char line[512]{};std::snprintf(line,sizeof(line),"[FellRiderRewards] %s\n",text);sow::console::Write(line);OutputDebugStringA(line);}
+inline void DamageLog(const char* text){if(!damageDiagnostics)return;
+    char line[1100]{};std::snprintf(line,sizeof(line),"[FellRiderDamage] %s\n",text);
+    if(damageOutput)damageOutput(line);else{sow::console::Write(line);OutputDebugStringA(line);}}
+struct AuraTrace {Address stats=0;std::array<unsigned,5> counts{};float scale=0,bonus=0;bool weighted=false,stacking=false;
+    bool operator==(const AuraTrace&)const=default;};
+inline AuraTrace lastAuraTrace{};inline bool auraTraceValid=false; // Protected by auraMutex.
+inline unsigned SpeciesIndex(const Record& type){
+    if(type.Named("AI_FellBeast"))return 4;
+    if(std::strncmp(type.name.data(),"Troll_",6)==0)return 3;
+    if(std::strncmp(type.name.data(),"Warg_",5)==0)return 2;
+    return type.Named("Spider_AI") || type.Named("Hunting_Spider") || type.Named("Spider_Drone")?1:0;
+}
+inline void TraceAura(const masks::Grant& wearer,const std::array<unsigned,5>& counts,float total,float maximum,unsigned count){
+    if(!damageDiagnostics)return;
+    const float scale=damagePercent.load();const bool stacking=stackDamage.load();
+    const float bonus=config.weighted?(stacking?total:maximum)*scale/100:scale*(stacking?count:unsigned(count!=0));
+    const AuraTrace trace{wearer.stats,counts,scale,bonus,config.weighted,stacking};
+    if(auraTraceValid && trace==lastAuraTrace)return;lastAuraTrace=trace;auraTraceValid=true;
+    const float smallWeight=config.weighted?config.smallPercent:scale,caragor=config.weighted?config.caragorPercent:scale,
+        graug=config.weighted?config.graugPercent:scale,drake=config.weighted?config.drakePercent:scale;
+    char line[950]{};std::snprintf(line,sizeof(line),"aura ghuls=%u(+%.2f%%) spiders=%u(+%.2f%%) caragors=%u(+%.2f%%) graugs=%u(+%.2f%%) drakes=%u(+%.2f%%) beasts=%u baseSum=+%.2f%% strongest=+%.2f%% scale=%.2f%% mode=%s activeBonus=+%.2f%% radius=%.1fm; group contributions before overall scale",
+        counts[0],counts[0]*smallWeight,counts[1],counts[1]*smallWeight,counts[2],counts[2]*caragor,counts[3],counts[3]*graug,counts[4],counts[4]*drake,count,
+        config.weighted?total:scale*count,config.weighted?maximum:(count?scale:0),config.weighted?scale:100.0f,
+        stacking?"sum":"strongest/single",bonus,config.rangeMetres);DamageLog(line);
+}
 inline masks::Grant Wearer(){if(!installed || !rider::active.load())return {};
     const auto copy=rider::registry.load();for(const auto& g:*copy)if(rider::LiveRider(g)&&rider::player(g.stats))return g;return {};}
 inline Beast ReadBeast(Address stats){
@@ -79,23 +109,54 @@ inline bool ClaimDeath(const Beast& beast){std::lock_guard<std::mutex> lock(beas
     for(auto& old:beasts)if(!old.actor){old=copy;nextScan=0;return true;}
     beasts[replaceSlot++%beasts.size()]=copy;nextScan=0;return true;
 }
+inline float SpeciesBonus(const Record& type){
+    if(!rider::Beast(type))return 0;
+    if(type.Named("AI_FellBeast"))return config.drakePercent;
+    if(std::strncmp(type.name.data(),"Troll_",6)==0)return config.graugPercent;
+    if(std::strncmp(type.name.data(),"Warg_",5)==0)return config.caragorPercent;
+    return config.smallPercent;
+}
 inline unsigned NearBeasts(const masks::Grant& wearer){
     std::unique_lock<std::mutex> scan(auraMutex,std::try_to_lock);
     if(!scan.owns_lock())return lastSource.load()==wearer.stats?nearbyCount.load():0;
     const auto now=clock();if(lastSource==wearer.stats && now<nextScan)return nearbyCount.load();
     lastSource=wearer.stats;nextScan=now+250;
     std::array<Beast,256> copy;{std::lock_guard<std::mutex> lock(beastMutex);copy=beasts;}
-    unsigned count=0;for(const auto& beast:copy)if(beast.actor && Alive(beast) && Distance2(wearer.actor,beast.actor)<=Range2())++count;
+    unsigned count=0;float total=0,maximum=0;std::array<unsigned,5> counts{};
+    for(const auto& beast:copy)if(beast.actor && Alive(beast) && Distance2(wearer.actor,beast.actor)<=Range2()){
+        ++count;const auto type=ReadRecord(At<Address>(beast.stats,0x60).value);const float weight=SpeciesBonus(type);
+        total+=weight;maximum=(std::max)(maximum,weight);if(damageDiagnostics)++counts[SpeciesIndex(type)];}
+    nearbyTotal=total;nearbyMaximum=maximum;
     nearbyCount=count;const bool found=count!=0;
     if(found!=nearby){nearby=found;Log(found?"nearby living beast: player damage bonus active":"no nearby living beast: player damage bonus inactive");}
+    TraceAura(wearer,counts,total,maximum,count);
     return count;
 }
 inline bool NearBeast(const masks::Grant& wearer){return NearBeasts(wearer)!=0;}
-inline float Damage(Address source,float damage){
+inline float Bonus(const masks::Grant& wearer){
+    const auto count=NearBeasts(wearer);if(!count)return 0;
+    const float percent=damagePercent.load();
+    return config.weighted?(stackDamage.load()?nearbyTotal.load():nearbyMaximum.load())*percent/100:
+        percent*(stackDamage.load()?count:1);
+}
+inline float Damage(Address source,float damage,Address definition=0,Address target=0){
     const float percent=damagePercent.load();
     if(!installed || !config.enabled || percent<=0 || !std::isfinite(damage) || damage<=0 || !rider::Equipped(source))return damage;
-    const auto wearer=Wearer();if(wearer.stats!=source)return damage;const auto count=NearBeasts(wearer);if(!count)return damage;
-    const float scaled=damage*(1+percent/100*(stackDamage.load()?count:1));return std::isfinite(scaled)?scaled:damage;
+    const auto wearer=Wearer();if(wearer.stats!=source)return damage;
+    const float bonus=Bonus(wearer),multiplier=1+bonus/100,scaled=damage*multiplier;
+    const bool fallback=!std::isfinite(scaled);const float result=fallback?damage:scaled;
+    if(damageDiagnostics){const auto attack=ReadRecord(definition),type=ReadRecord(At<Address>(target,0x60).value);
+        char line[750]{};std::snprintf(line,sizeof(line),"attack=%s target=%s targetStats=%p input=%.6f bonus=+%.2f%% multiplier=%.4f output=%.6f fallback=%u; calculated damage, not measured health loss",
+            attack.nameComplete?attack.name.data():"<unavailable>",type.nameComplete?type.name.data():"<unavailable>",reinterpret_cast<void*>(target),damage,bonus,multiplier,result,unsigned(fallback));DamageLog(line);}
+    return result;
+}
+inline void Update(Address stats){
+    if(previousUpdate)previousUpdate(stats);if(!installed || !rider::player(stats))return;
+    const auto wearer=Wearer();const auto health=At<float>(stats,0x42C);
+    if(damageDiagnostics && !wearer.instance){std::lock_guard<std::mutex> lock(auraMutex);auraTraceValid=false;}
+    const float percent=config.enabled && config.swordGlow && wearer.stats==stats && health.readable &&
+        std::isfinite(health.value) && health.value>0?Bonus(wearer):0;
+    empress_sword_fx::SyncBonus(stats,wearer.actor,percent,empress_sword_fx::Style::FellRider);
 }
 inline Resources Resolve(const masks::Grant& g){
     Resources r;r.variables=g.variables;
@@ -153,18 +214,24 @@ inline bool Remove(){
     if(sharedEvent && masks::eventObserverBefore==&DeathEvent)masks::eventObserverBefore=previousEvent;
     if(formulaOwner==FormulaOwner::Wraith && vulnerability::formulaOverride==&FormulaPolicy)vulnerability::formulaOverride=previousFormula;
     if(formulaOwner==FormulaOwner::Mask && masks::additionalFormula==&FormulaPolicy)masks::additionalFormula=previousFormula;
-    installed=false;resources={};nextScan=0;lastSource=0;nearby=false;nearbyCount=0;rewarding=false;grantVariables=grantFormula=0;grantAmount=0;
+    if(grunt_command::onPlayerStatsUpdate==&Update)grunt_command::onPlayerStatsUpdate=previousUpdate;
+    empress_sword_fx::ClearOwned(empress_sword_fx::Style::FellRider);previousUpdate=nullptr;
+    installed=false;resources={};nextScan=0;lastSource=0;nearby=false;nearbyCount=0;nearbyTotal=nearbyMaximum=0;rewarding=false;grantVariables=grantFormula=0;grantAmount=0;
+    {std::lock_guard<std::mutex> lock(auraMutex);lastAuraTrace={};auraTraceValid=false;}damageDiagnostics=false;damageOutput=nullptr;
     {std::lock_guard<std::mutex> lock(beastMutex);beasts={};replaceSlot=0;}
     previousObserve=previousCleanup=previousEvent=nullptr;previousFormula=nullptr;formulaOwner=FormulaOwner::None;
     sharedActors=sharedEvent=false;originalBuff=nullptr;originalCleanup=nullptr;originalEvent=nullptr;originalFormula=nullptr;
     resourceGain=nullptr;eventPredicate=nullptr;wrathHUD=nullptr;return true;
 }
-inline bool Install(Address base,Config requested={},bool log=false){
+inline bool Install(Address base,Config requested={},bool log=false,bool damageLog=false){
     if(installed)return false;for(const auto& hook:hooks)if(hook)return false;
     if(!std::isfinite(requested.damagePercent)||requested.damagePercent<0||requested.damagePercent>10000||
         !std::isfinite(requested.rangeMetres)||requested.rangeMetres<=0||requested.rangeMetres>1000||
         !std::isfinite(requested.smallBeastWrath)||requested.smallBeastWrath<0||requested.smallBeastWrath>100000)return false;
-    config=requested;damagePercent=requested.damagePercent;stackDamage=requested.stackDamage;diagnostics=log;image=base;if(!config.enabled)return true;if(!rider::installed)return false;
+    for(float value:{requested.smallPercent,requested.caragorPercent,requested.graugPercent,requested.drakePercent})
+        if(!std::isfinite(value)||value<0||value>10000)return false;
+    config=requested;damagePercent=requested.damagePercent;stackDamage=requested.stackDamage;diagnostics=log;damageDiagnostics=damageLog;image=base;
+    if(!config.enabled && !config.observeWhenDisabled)return true;if(!rider::installed)return false;
     const auto hook=[&](unsigned slot,Address rva,Address callback,const std::array<unsigned char,12>& signature,bool floating=false){
         if(Read<std::array<unsigned char,12>>(base+rva).value!=signature || !gateways[slot].Create(callback,floating))return false;
         hooks[slot]=std::make_unique<PLH::x64Detour>(base+rva,gateways[slot].entry,&trampolines[slot]);
@@ -195,10 +262,11 @@ inline bool Install(Address base,Config requested={},bool log=false){
     if(config.wrathFeedback){
         if(Read<std::array<unsigned char,12>>(base+0x4AABE4).value==hud)wrathHUD=reinterpret_cast<HudFn>(base+0x4AABE4);
         else Log("Wrath HUD signature unavailable; rewards remain enabled without the pulse",true);}
-    installed=true;
+    installed=true;previousUpdate=grunt_command::onPlayerStatsUpdate;grunt_command::onPlayerStatsUpdate=&Update;
     // Optional seed from the already-owned command cache; no roster/world scan.
     if(sharedActors){std::array<grunt_command::Binding,512> copy;{std::lock_guard<std::mutex> lock(grunt_command::stateMutex);copy=grunt_command::enemies;}
         for(const auto& entry:copy)if(entry.stats)Observe(entry.stats);}
-    char line[300]{};std::snprintf(line,sizeof(line),"v2 installed; allied beast deaths: graug/drake full Wrath, others %.1f; nearby-beast damage +%.1f%% within %.1fm; stacking=%s; Wrath pulse=%s",config.smallBeastWrath,damagePercent.load(),config.rangeMetres,stackDamage.load()?"additive":"off",wrathHUD?"on":"off");Log(line);return true;
+    char line[350]{};std::snprintf(line,sizeof(line),"v3 installed; allied beast deaths: graug/drake full Wrath, others %.1f; damage mode=%s configured=%.1f%% within %.1fm; stacking=%s; Wrath pulse=%s",config.smallBeastWrath,config.weighted?"species weights scaled by configured percentage":"uniform percentage",damagePercent.load(),config.rangeMetres,stackDamage.load()?"additive":"off",wrathHUD?"on":"off");Log(line);
+    DamageLog("enabled; aura changes plus each eligible positive player damage calculation; native health loss is not measured");return true;
 }
 } // namespace sow::fell_rider_rewards

@@ -27,7 +27,7 @@ source-component check and native registration/notification paths. The module
 does not clear branding immunities or rewrite faction/roster records itself.
 This is a new integration, not a proven restoration of the original SoM skill.
 
-Settings in hooks.cpp:
+Settings in sow_settings.hpp:
 
 ```cpp
 constexpr bool enableElvenLightBrand = true;
@@ -78,7 +78,7 @@ No DLL was deployed while preparing this package.
 
 The user confirmed both native branding and the non-elemental/freezing restriction
 in game through v10.59. The feature is complete. v10.60 disables its diagnostics
-in hooks.cpp; gameplay code and Y's Wraith Burn binding are unchanged. Set
+in sow_settings.hpp; gameplay code and Y's Wraith Burn binding are unchanged. Set
 elvenLightBrandDiagnostics=true only when investigating a regression.
 
 The fixture checks all 27 shipped WraithAoE tick cases, including every

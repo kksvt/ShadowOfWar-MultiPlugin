@@ -1,6 +1,6 @@
 # Captain trait progression — v10.79
 
-Configuration in hooks.cpp:
+Configuration in sow_settings.hpp:
 
 ```cpp
 constexpr bool extendCaptainTraitGrowth = true;

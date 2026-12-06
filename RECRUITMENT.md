@@ -1,6 +1,6 @@
 # Higher-level captain recruitment — v10.82
 
-In hooks.cpp:
+In sow_settings.hpp:
 
 ```cpp
 constexpr bool allowRecruitHigherLevelCaptains = true;

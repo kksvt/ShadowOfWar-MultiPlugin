@@ -220,6 +220,7 @@
     <ClInclude Include="sow_empress_sword_trail.hpp" />
     <ClInclude Include="sow_entities.hpp" />
     <ClInclude Include="sow_fell_rider.hpp" />
+    <ClInclude Include="sow_fell_rider_domination.hpp" />
     <ClInclude Include="sow_fell_rider_rewards.hpp" />
     <ClInclude Include="sow_forced_return_rewards.hpp" />
     <ClInclude Include="sow_gear_resurrection.hpp" />
@@ -227,6 +228,7 @@
     <ClInclude Include="sow_grunt_command.hpp" />
     <ClInclude Include="sow_grunt_command_native_trace.hpp" />
     <ClInclude Include="sow_grunt_command_probe.hpp" />
+    <ClInclude Include="sow_hook_lifecycle.hpp" />
     <ClInclude Include="sow_mask_attack_rewards.hpp" />
     <ClInclude Include="sow_mask_buffs.hpp" />
     <ClInclude Include="sow_multi_skills.hpp" />
@@ -242,6 +244,7 @@
     <ClInclude Include="sow_resurrection_weapons.hpp" />
     <ClInclude Include="sow_ring_boost.hpp" />
     <ClInclude Include="sow_ring_might.hpp" />
+    <ClInclude Include="sow_settings.hpp" />
     <ClInclude Include="sow_stormbringer_necromancy.hpp" />
     <ClInclude Include="sow_summon_probe.hpp" />
     <ClInclude Include="sow_text_overlay.hpp" />

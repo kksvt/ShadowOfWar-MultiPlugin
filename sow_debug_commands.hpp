@@ -9,6 +9,7 @@
 #include <string>
 #include <sstream>
 #include <deque>
+#include <string_view>
 
 namespace sow::debug_commands {
 namespace cd=cheat_death;namespace recovery=cheat_death_recovery;namespace returns=forced_return_rewards;
@@ -17,8 +18,13 @@ inline std::atomic<bool> stopping{false};inline std::thread reader;
 inline HANDLE input=INVALID_HANDLE_VALUE;inline DWORD savedMode=0;inline bool changedMode=false;
 inline std::mutex commandMutex,policyMutex,outputMutex,pendingMutex;
 inline std::deque<std::string> commands;
+inline void(*output)(const char*)=nullptr;
 inline void Print(const char* fmt,...){char text[1024]{};va_list args;va_start(args,fmt);vsnprintf(text,sizeof(text),fmt,args);va_end(args);
-    std::lock_guard<std::mutex> lock(outputMutex);sow::console::Print("[SoWDebug] %s\n",text);}
+    std::lock_guard<std::mutex> lock(outputMutex);if(output)output(text);else sow::console::Print("[SoWDebug] %s\n",text);}
+inline char LowerAscii(char ch){return ch>='A' && ch<='Z'?char(ch+('a'-'A')):ch;}
+inline bool EqualAscii(std::string_view a,std::string_view b){
+    if(a.size()!=b.size())return false;for(std::size_t i=0;i<a.size();++i)if(LowerAscii(a[i])!=LowerAscii(b[i]))return false;return true;}
+inline std::string FoldAscii(std::string_view value){std::string result(value);for(auto& ch:result)ch=LowerAscii(ch);return result;}
 using Pair=Address(__fastcall*)(Address,Address);
 using One=Address(__fastcall*)(Address);
 using GenerateFn=void(__fastcall*)(Address,Address);
@@ -55,9 +61,12 @@ inline Address(*modelLookup)(const char*)=&Model;
 inline Address LookupOwner(Address owner,const char* name){
     const auto count=At<unsigned>(owner,0x28);const auto entries=At<Address>(owner,0x38);
     if(!owner || !count.readable || count.value>10000 || !entries.readable || !entries.value)return 0;
-    for(unsigned i=0;i<count.value;++i){const auto record=entries.value+Address(i)*0x28;
-        if(At<Address>(record,0x18).value==owner && ReadRecord(record).Named(name))return record;}
-    return 0;
+    Address match=0;bool ambiguous=false;
+    for(unsigned i=0;i<count.value;++i){const auto record=entries.value+Address(i)*0x28;const auto value=ReadRecord(record);
+        if(At<Address>(record,0x18).value!=owner || !value.nameComplete)continue;
+        if(value.Named(name))return record;
+        if(EqualAscii(value.name.data(),name)){ambiguous|=match!=0;match=record;}}
+    return ambiguous?0:match;
 }
 inline Address LookupRole(const char* name){return LookupOwner(roleOwner(),name);}
 inline bool AllowedPersonality(Address value){const auto record=ReadRecord(value);
@@ -363,80 +372,119 @@ inline bool NameToken(const std::string& value){if(value.empty() || value.size()
 inline void List(Address owner,const std::string& filter,unsigned page){
     const auto count=At<unsigned>(owner,0x28);const auto entries=At<Address>(owner,0x38);
     if(!owner || !count.readable || count.value>10000 || !entries.readable || !entries.value){Print("database category not loaded");return;}
-    unsigned matched=0,printed=0;constexpr unsigned pageSize=25;
+    unsigned matched=0,printed=0;constexpr unsigned pageSize=25;const auto needle=FoldAscii(filter);
     for(unsigned i=0;i<count.value;++i){const auto name=ReadRecord(entries.value+Address(i)*0x28);
-        if(!name.nameComplete || (!filter.empty() && std::string(name.name.data()).find(filter)==std::string::npos))continue;
+        if(!name.nameComplete || (!needle.empty() && FoldAscii(name.name.data()).find(needle)==std::string::npos))continue;
         if(matched++/pageSize==page){Print("%s",name.name.data());++printed;}}
     Print("%u matching records; page %u (%u displayed). Syntax: listTitles|listScars|listPersonalities [filter|-] [page, starts at 0]",matched,page,printed);
 }
-inline void Execute(const std::string& line){
-    std::istringstream stream(line);std::vector<std::string> args;std::string token;
-    while(stream>>token){if(args.size()==4){Print("too many arguments");return;}args.push_back(token);}
-    if(args.empty())return;const auto& cmd=args[0];
-    if(cmd=="empressChainDamage" || cmd=="empressChainStatus"){
-        namespace ec=empress_chain_carry;
-        if(cmd=="empressChainDamage"){
-            try{if(args.size()!=2)throw 1;std::size_t end=0;const float value=args[1]=="native"?-1.0f:std::stof(args[1],&end);
-                if((args[1]!="native" && end!=args[1].size()) || !std::isfinite(value) || (value!=-1 && (value<0 || value>10000)))throw 1;
-                if(!ec::SetDamagePercent(value)){Print("Empress chain tuning unavailable; percentage unchanged");return;}
-            }catch(...){Print("syntax: empressChainDamage <native|-1|0..10000>; percentage per confirmed chain kill; native selects original percentage, not original formula; 0 disables damage bonus");return;}
-        }else if(args.size()!=1){Print("syntax: empressChainStatus");return;}
-        ec::Status();
-        return;
+using Arguments=std::vector<std::string>; // Includes the canonical command name at index 0.
+using CommandHandler=void(*)(const Arguments&);
+using CurrentValue=void(*)();
+struct Command {
+    const char* name;
+    const char* arguments;
+    const char* description;
+    unsigned minimum=0,maximum=0; // Argument counts exclude the command name.
+    CommandHandler run=nullptr;
+    CurrentValue current=nullptr;
+};
+inline void Usage(const char* name);
+inline bool ParseNumber(const std::string& text,float& value){
+    try{std::size_t end=0;value=std::stof(text,&end);return end==text.size() && std::isfinite(value);}catch(...){return false;}
+}
+inline bool ParsePage(const Arguments& args,std::size_t position,unsigned& page){
+    page=0;if(args.size()<=position)return true;
+    const auto& text=args[position];if(text.empty())return false;
+    for(char ch:text)if(ch<'0' || ch>'9')return false;
+    try{std::size_t end=0;const auto value=std::stoul(text,&end);if(end!=text.size() || value>10000)return false;page=static_cast<unsigned>(value);return true;}catch(...){return false;}
+}
+inline void CurrentChance(){
+    const float chance=cd::ChancePercent();const bool overridden=cd::consoleChancePercent.load()!=-2.0f;
+    if(chance==-1)Print("current cheatDeathChance=native (-1); source=%s; hooks=%s",overridden?"console override":"startup configuration",cd::installed?"active":"unavailable");
+    else Print("current cheatDeathChance=%.2f%%; source=%s; hooks=%s",chance,overridden?"console override":"startup configuration",cd::installed?"active":"unavailable");
+}
+inline void CurrentForge(){Print("current forgeChance=%.2f%%; new ordinary enemy Orcs; native predicates retained",forgeChancePercent.load());}
+inline void CurrentForced(){
+    const auto policy=GetPolicy();const auto scar=ReadRecord(policy.scar),role=ReadRecord(policy.role);
+    Print("current forceCheatDeath=%s scar=%s role=%s; already marked returns retain their pending policy",
+        policy.scar?"on":"off",scar.nameComplete?scar.name.data():"<none>",role.nameComplete?role.name.data():"<none>");
+}
+inline void CurrentFellDamage(){
+    namespace fr=fell_rider_rewards;const auto wearer=fr::Wearer();const float active=wearer.instance?fr::Bonus(wearer):0;
+    Print("current fellRiderDamage=%.2f%% (%s); activeDamage=+%.2f%%; stacking=%s; radius=%.1fm; bonuses=%s",
+        fr::damagePercent.load(),fr::config.weighted?"overall species-weight scale":"uniform beast percentage",active,
+        fr::stackDamage.load()?"on":"off",fr::config.rangeMetres,fr::installed&&fr::config.enabled?"installed":"unavailable");
+}
+inline void CurrentFellStacking(){Print("current fellRiderStacking=%s; bonuses=%s",fell_rider_rewards::stackDamage.load()?"on":"off",
+    fell_rider_rewards::installed&&fell_rider_rewards::config.enabled?"installed":"unavailable");}
+inline void CurrentEmpress(){
+    const float value=empress_chain_carry::damagePercent.load();
+    if(value<0)Print("current empressChainDamage=native (-1); equipped mask's original percentage per credited kill");
+    else Print("current empressChainDamage=%.2f%% per credited kill",value);
+    empress_chain_carry::Status();
+}
+inline void RunStatus(const Arguments&){CurrentForced();CurrentForge();CurrentChance();}
+inline void RunChance(const Arguments& args){
+    float value=-1;if(!EqualAscii(args[1],"native") && !ParseNumber(args[1],value)){Usage(args[0].c_str());return;}
+    if(value!=-1 && (value<0 || value>100)){Usage(args[0].c_str());return;}
+    if(!cd::installed){Print("Cheat Death hooks unavailable; chance unchanged");return;}
+    cd::consoleChancePercent.store(value);CurrentChance();Print("future eligible rolls only; existing queued returns unchanged");
+}
+inline void RunForge(const Arguments& args){
+    float value=0;if(!ParseNumber(args[1],value) || value<0 || value>100){Usage(args[0].c_str());return;}
+    forgeChancePercent=value;CurrentForge();
+}
+inline void RunFellDamage(const Arguments& args){
+    float value=0;if(!ParseNumber(args[1],value) || value<0 || value>10000){Usage(args[0].c_str());return;}
+    if(!fell_rider_rewards::SetDamagePercent(value)){Print("Fell Rider beast bonuses unavailable; damage unchanged");return;}CurrentFellDamage();
+}
+inline void RunFellStacking(const Arguments& args){
+    if(!EqualAscii(args[1],"on") && !EqualAscii(args[1],"off")){Usage(args[0].c_str());return;}
+    if(!fell_rider_rewards::SetStackDamage(EqualAscii(args[1],"on"))){Print("Fell Rider beast bonuses unavailable; stacking unchanged");return;}CurrentFellStacking();
+}
+inline void RunFellStatus(const Arguments&){CurrentFellDamage();}
+inline void RunEmpressDamage(const Arguments& args){
+    float value=-1;if(!EqualAscii(args[1],"native") && !ParseNumber(args[1],value)){Usage(args[0].c_str());return;}
+    if(value!=-1 && (value<0 || value>10000)){Usage(args[0].c_str());return;}
+    if(!empress_chain_carry::SetDamagePercent(value)){Print("Empress chain tuning unavailable; percentage unchanged");return;}CurrentEmpress();
+}
+inline void RunEmpressStatus(const Arguments&){CurrentEmpress();}
+inline void RunReveal(const Arguments& args){
+    if(args.size()==2 && !EqualAscii(args[1],"all")){Usage(args[0].c_str());return;}console_inspect::Reveal(args.size()==2);
+}
+inline void RunAmbushes(const Arguments& args){
+    unsigned page=0;if(!ParsePage(args,1,page)){Usage(args[0].c_str());return;}console_inspect::ListQueues(console_inspect::Snapshot(),false,page);
+}
+inline void RunCheatDeathList(const Arguments& args){
+    unsigned page=0;if(!ParsePage(args,1,page)){Usage(args[0].c_str());return;}console_inspect::ListCheatDeath(page);
+}
+inline void RunCatalog(Address owner,const Arguments& args){
+    unsigned page=0;if(!ParsePage(args,2,page)){Usage(args[0].c_str());return;}
+    List(owner,args.size()>1 && args[1]!="-"?args[1]:"",page);
+}
+inline void RunTitles(const Arguments& args){RunCatalog(roleOwner(),args);}
+inline void RunScars(const Arguments& args){RunCatalog(scarOwner(),args);}
+inline void RunPersonalities(const Arguments& args){RunCatalog(personalityOwner(),args);}
+inline void RunSpawn(const Arguments& args){
+    if(!NameToken(args[1])){Usage(args[0].c_str());return;}
+    const auto role=LookupRole(args[1].c_str());if(!AllowedRole(role)){Print("unknown/unsupported captain role: %s; try listTitles <filter>",args[1].c_str());return;}
+    bool olog=DefaultOlog(role);Address personality=0;std::size_t next=2;
+    if(next<args.size() && (EqualAscii(args[next],"orc") || EqualAscii(args[next],"olog"))){olog=EqualAscii(args[next],"olog");++next;}
+    if(next<args.size()){
+        if(!NameToken(args[next])){Print("invalid personality name");return;}
+        personality=LookupOwner(personalityOwner(),args[next].c_str());
+        if(!AllowedPersonality(personality)){Print("unknown personality; try listPersonalities");return;}++next;}
+    if(next!=args.size()){Print("syntax: spawnCaptain <Role> [orc|olog] [Personality]");return;}
+    Spawn(role,olog,personality);return;
+}
+inline void RunForced(const Arguments& args){
+    if(EqualAscii(args[1],"off")){
+        if(args.size()!=2){Usage(args[0].c_str());return;}
+        {std::lock_guard<std::mutex> lock(policyMutex);forced={};}
+        Print("forced future returns disabled; already marked returns retain their pending title");return;
     }
-    if(cmd=="help"){Print("revealIntel [all]; listAmbushes [page]; listCheatDeath [page]; spawnCaptain <Role> [orc|olog] [Personality]; forceCheatDeath <Scar|Role> [Role]; forceCheatDeath off; listTitles [filter|-] [page]; listScars [filter|-] [page]; listPersonalities [filter|-] [page]; cheatDeathChance <-1|0..100>; forgeChance <0..100>; fellRiderDamage <0..10000>; fellRiderStacking <on|off>; fellRiderStatus; empressChainDamage <native|-1|0..10000>; empressChainStatus; status");return;}
-    if(cmd=="fellRiderStatus" || cmd=="fellRiderDamage" || cmd=="fellRiderStacking"){
-        namespace fr=fell_rider_rewards;
-        if(cmd=="fellRiderStatus"){
-            if(args.size()!=1){Print("syntax: fellRiderStatus");return;}
-        }else if(cmd=="fellRiderDamage"){
-            try{if(args.size()!=2)throw 1;std::size_t end=0;const float value=std::stof(args[1],&end);
-                if(end!=args[1].size() || !std::isfinite(value)||value<0||value>10000)throw 1;
-                if(!fr::SetDamagePercent(value)){Print("Fell Rider beast bonuses unavailable; damage unchanged");return;}
-            }catch(...){Print("syntax: fellRiderDamage <0..10000>; percentage, 0 disables damage bonus");return;}
-        }else{
-            if(args.size()!=2 || (args[1]!="on" && args[1]!="off")){Print("syntax: fellRiderStacking <on|off>");return;}
-            if(!fr::SetStackDamage(args[1]=="on")){Print("Fell Rider beast bonuses unavailable; stacking unchanged");return;}
-        }
-        Print("Fell Rider bonuses=%s damage=+%.2f%% stacking=%s (%s); radius=%.1fm; session changes reset on restart",
-            fr::installed&&fr::config.enabled?"installed":"unavailable",fr::damagePercent.load(),fr::stackDamage.load()?"on":"off",
-            fr::stackDamage.load()?"additive per nearby living beast":"one bonus",fr::config.rangeMetres);return;
-    }
-    if(cmd=="revealIntel"){
-        if(args.size()>2 || (args.size()==2 && args[1]!="all")){Print("syntax: revealIntel [all]; default is current region");return;}
-        console_inspect::Reveal(args.size()==2);return;
-    }
-    if(cmd=="listAmbushes" || cmd=="listCheatDeath"){
-        unsigned page=0;try{if(args.size()>2)throw 1;if(args.size()==2){if(args[1].empty() || args[1][0]<'0' || args[1][0]>'9')throw 1;std::size_t end=0;
-            const auto parsed=std::stoul(args[1],&end);if(end!=args[1].size() || parsed>10000)throw 1;page=parsed;}}
-        catch(...){Print("invalid page; syntax: listAmbushes|listCheatDeath [page, starts at 0]");return;}
-        if(cmd=="listAmbushes")console_inspect::ListQueues(console_inspect::Snapshot(),false,page);else console_inspect::ListCheatDeath(page);return;
-    }
-    if(cmd=="listTitles" || cmd=="listScars" || cmd=="listPersonalities"){
-        unsigned page=0;try{if(args.size()>3)throw 1;if(args.size()==3){std::size_t end=0;page=std::stoul(args[2],&end);if(end!=args[2].size() || page>10000)throw 1;}}catch(...){Print("invalid page");return;}
-        List(cmd=="listTitles"?roleOwner():(cmd=="listScars"?scarOwner():personalityOwner()),args.size()>1&&args[1]!="-"?args[1]:"",page);return;}
-    if(cmd=="status"){const auto p=GetPolicy();Print("force scar=%s role=%s forgeChance=%.2f%%",ReadRecord(p.scar).name.data(),ReadRecord(p.role).name.data(),forgeChancePercent.load());Print("Cheat Death chance=%.2f (-1=native); consoleOverride=%u; delay/scar settings retained",cd::ChancePercent(),unsigned(cd::consoleChancePercent.load()!=-2.0f));return;}
-    if(cmd=="cheatDeathChance"){
-        try{if(args.size()!=2)throw 1;std::size_t end=0;const float value=std::stof(args[1],&end);
-            if(end!=args[1].size() || !std::isfinite(value) || (value!=-1 && (value<0 || value>100)))throw 1;
-            if(!cd::installed){Print("Cheat Death hooks unavailable; chance unchanged");return;}
-            cd::consoleChancePercent.store(value);
-            Print("Cheat Death chance=%.2f (-1=native); future eligible rolls, including forced-title tests; existing queued returns unchanged",value);
-        }catch(...){Print("syntax: cheatDeathChance <-1|0..100>");}return;}
-    if(cmd=="forgeChance" && args.size()==2){try{std::size_t end=0;float p=std::stof(args[1],&end);if(end!=args[1].size() || !std::isfinite(p)||p<0||p>100)throw 1;forgeChancePercent=p;Print("Forge Destroyer trial chance=%.2f%% for new ordinary enemy Orcs; native predicates retained",p);}catch(...){Print("expected 0..100");}return;}
-    if(cmd=="forceCheatDeath" && args.size()==2 && args[1]=="off"){std::lock_guard<std::mutex> lock(policyMutex);forced={};Print("forced future returns disabled; already marked returns retain their pending title");return;}
-    if((cmd!="spawnCaptain" && cmd!="forceCheatDeath") || args.size()<2 || args.size()>(cmd=="spawnCaptain"?4u:3u) || !NameToken(args[1])){Print("unknown command or arguments; type help");return;}
-    if(cmd=="spawnCaptain"){
-        const auto role=LookupRole(args[1].c_str());if(!AllowedRole(role)){Print("unknown/unsupported captain role: %s; try listTitles <filter>",args[1].c_str());return;}
-        bool olog=DefaultOlog(role);Address personality=0;std::size_t next=2;
-        if(next<args.size() && (args[next]=="orc" || args[next]=="olog")){olog=args[next]=="olog";++next;}
-        if(next<args.size()){
-            if(!NameToken(args[next])){Print("invalid personality name");return;}
-            personality=LookupOwner(personalityOwner(),args[next].c_str());
-            if(!AllowedPersonality(personality)){Print("unknown personality; try listPersonalities");return;}++next;}
-        if(next!=args.size()){Print("syntax: spawnCaptain <Role> [orc|olog] [Personality]");return;}
-        Spawn(role,olog,personality);return;
-    }
+    if(!NameToken(args[1])){Usage(args[0].c_str());return;}
     Policy p{};p.scar=LookupOwner(scarOwner(),args[1].c_str());
     if(!p.scar){p.role=LookupRole(args[1].c_str());if(!AllowedRole(p.role)){Print("unknown scar/title");return;}
         const auto r=ReadRecord(p.role);const char* scar="CutsHead";
@@ -457,6 +505,50 @@ inline void Execute(const std::string& line){
     if(const auto* spec=returns::Find(ReadRecord(p.role)))Print("special return uses native reward=%s; prerequisites retained; no post-spawn title override",spec->reward);
     else if(p.role)Print("requested title has no mapped special return reward; title-only debug override");
     Print("forced future returns scar=%s role=%s; main-campaign ordinary captains; structural/sever restrictions retained",ReadRecord(p.scar).name.data(),ReadRecord(p.role).name.data());
+}
+inline void RunHelp(const Arguments& args);
+
+// Add a command here with its handler, usage, argument bounds and optional
+// current-value callback. Help and dispatch use the same definitions.
+inline constexpr std::array commandTable{
+    Command{"help","[command]","list commands or inspect one command without running it",0,1,&RunHelp},
+    Command{"status","","show forced-return and chance settings",0,0,&RunStatus},
+    Command{"revealIntel","[all]","reveal the current region by default, or all regions",0,1,&RunReveal},
+    Command{"listAmbushes","[page]","inspect native ambush requests; pages start at 0",0,1,&RunAmbushes},
+    Command{"listCheatDeath","[page]","inspect pending Cheat Death; pages start at 0",0,1,&RunCheatDeathList},
+    Command{"listTitles","[filter|-] [page]","list title records; pages start at 0",0,2,&RunTitles},
+    Command{"listScars","[filter|-] [page]","list scar records; pages start at 0",0,2,&RunScars},
+    Command{"listPersonalities","[filter|-] [page]","list personality records; pages start at 0",0,2,&RunPersonalities},
+    Command{"spawnCaptain","<Role> [orc|olog] [Personality]","create in a verified reusable army seat",1,3,&RunSpawn},
+    Command{"forceCheatDeath","<off|Scar|Role> [Role]","set future forced returns; structural checks remain",1,2,&RunForced,&CurrentForced},
+    Command{"cheatDeathChance","<native|-1|0..100>","chance percent; -1/native keeps native chances",1,1,&RunChance,&CurrentChance},
+    Command{"forgeChance","<0..100>","Forge Destroyer offer chance for new ordinary enemy Orcs",1,1,&RunForge,&CurrentForge},
+    Command{"fellRiderDamage","<0..10000>","overall weight scale in weighted mode; 0 disables bonus",1,1,&RunFellDamage,&CurrentFellDamage},
+    Command{"fellRiderStacking","<on|off>","add beast weights or use the strongest single weight",1,1,&RunFellStacking,&CurrentFellStacking},
+    Command{"fellRiderStatus","","show configured and active beast damage bonus",0,0,&RunFellStatus},
+    Command{"empressChainDamage","<native|-1|0..10000>","percentage per credited chain kill; 0 disables bonus",1,1,&RunEmpressDamage,&CurrentEmpress},
+    Command{"empressChainStatus","","show chain damage and remaining duration",0,0,&RunEmpressStatus}
+};
+inline const Command* FindCommand(std::string_view name){for(const auto& item:commandTable)if(EqualAscii(name,item.name))return &item;return nullptr;}
+inline void ShowUsage(const Command& item){
+    Print("syntax: %s%s%s; %s",item.name,*item.arguments?" ":"",item.arguments,item.description);
+    if(item.current)item.current();
+}
+inline void Usage(const char* name){if(const auto* item=FindCommand(name))ShowUsage(*item);}
+inline void RunHelp(const Arguments& args){
+    if(args.size()==2){if(const auto* item=FindCommand(args[1]))ShowUsage(*item);else Print("unknown command: %s; type help",args[1].c_str());return;}
+    for(const auto& item:commandTable)Print("%s%s%s - %s",item.name,*item.arguments?" ":"",item.arguments,item.description);
+    Print("names, option keywords, record lookups and filters are case-insensitive; bare tuning commands show current values without changing them");
+}
+inline void Execute(const std::string& line){
+    std::istringstream stream(line);std::string token;if(!(stream>>token))return;
+    const auto* item=FindCommand(token);if(!item){Print("unknown command: %s; type help",token.c_str());return;}
+    Arguments args{item->name};
+    while(stream>>token){if(args.size()-1>=item->maximum){ShowUsage(*item);return;}args.push_back(token);}
+    const auto count=args.size()-1;
+    if(!count){ShowUsage(*item);if(item->minimum)return;}
+    if(count<item->minimum || count>item->maximum){ShowUsage(*item);return;}
+    item->run(args);
 }
 inline bool Submit(std::string line){if(line.size()>255)return false;std::lock_guard<std::mutex> lock(commandMutex);
     if(commands.size()>=16)return false;commands.push_back(std::move(line));return true;}
@@ -573,6 +665,6 @@ inline bool Install(){
     if(!returns::Install(image))Print("native special-return reward service unavailable: signature/hook check failed; ordinary console commands remain available");
     stopping.store(false);installed=true;
     try{reader=std::thread(&InputLoop);}catch(...){Remove();return false;}
-    Print("v14 installed; Empress chain damage and Fell Rider damage/stacking commands; forced-return death status; type help; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
+    Print("v15 installed; case-insensitive command registry; help [command]; bare tuning commands show current values; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
 }
 } // namespace sow::debug_commands

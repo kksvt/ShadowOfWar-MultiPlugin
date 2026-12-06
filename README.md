@@ -1,7 +1,9 @@
 # Shadow of War gameplay plugin
 
 Windows x64 plugin using PolyHook2 and build-specific native paths. Configuration
-is in hooks.cpp; changing it requires rebuilding and restarting the game.
+is in sow_settings.hpp; changing it requires rebuilding and restarting the game.
+
+See [SETTINGS.md](SETTINGS.md) for category namespaces and the hook lifecycle table.
 
 ## Features
 
@@ -18,8 +20,8 @@ is in hooks.cpp; changing it requires rebuilding and restarting the game.
 | Multi-equip | Selecting purchased upgrades preserves already-equipped purchased siblings |
 | Wraith Burn | Y + Raise Dead; native animation/timing; modified mask casts omit summons/cleanup; native fire/poison with private blue palette; temporary all-source elemental vulnerability; configurable radii (6.5/9 m) |
 | Elven Light branding | Complete and user-confirmed; surviving enemy Orc grunts, non-elemental/freezing only; temporarily disabled in current configuration |
-| Fell Rider | Complete; non-damaging Elven Light beast domination, allied-beast death Wrath with native meter pulse, configurable nearby-beast damage and spider/ghul attack summons. Diagnostics off; console tuning retained. See [Fell Rider](FELL-RIDER.md). |
-| Empress / General mask buffs | Complete; free chains, General curse rewards, Empress Brutalize-kill slow motion, execution Elf-shot and timed native chain damage. Red sword/black-red smoke coexist with Might; optional green outline retained. Diagnostics off. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Unreliable Empress chain traps remain disabled. |
+| Fell Rider | Non-damaging Elven Light beast domination, allied-beast death Wrath and spider/ghul summons. Additive species-weighted damage within 100m; v10.132 red blade/black-red smoke, scaled brightness and native unbroken caragor/graug/drake clauses. Diagnostics off. See [Fell Rider](FELL-RIDER.md). |
+| Empress / General mask buffs | Free chains, General curse rewards, Empress Brutalize-kill slow motion, execution Elf-shot and timed native chain damage. V10.132 Empress uses a blue blade/purple smoke with Might coexistence; optional green outline retained. Diagnostics off. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Unreliable Empress chain traps remain disabled. |
 | Army orders (experimental) | User-confirmed Warchief/Overlord orders and expanded reinforcements; configurable additional slots, default six; expanded mission save/reload remains unverified |
 | Nemesis mission diagnostic | Optional lifecycle observation and transition-only generation gate/activity summaries; background-written file readable during play; cancellation cause still under investigation |
 | Automatic Nemesis missions (experimental) | Ordinary target five, budget two; user-confirmed generation; maintenance-driven attempts every 15s, native empty cooldown-table repair; v10.75 adds scoped absent-position cleanup protection, awaiting travel test |
@@ -58,7 +60,7 @@ Routine grunt/skill logs are off. v10.61 removes the superseded command
 activation/perception/planner observers, unused LOS trial and green Wraith Burn
 overlay. Shared helpers used by working commands/blue FX remain. The optional
 release/enrage fallback remains behind SOW_ENABLE_COMMAND_RAGE_RECOVERY; its
-delay/runtime settings appear in hooks.cpp only when compiled in.
+delay/runtime settings appear in sow_settings.hpp only when compiled in.
 
 Forced Awe, defender diagnostics and support exports remain configured;
 enableDefenderRepair=false for the current local trial. Re-enable it for
@@ -80,7 +82,7 @@ See [the trial notes](COMMAND-TARGET-PRIORITY-TRIAL.md) for scope and live testi
 Current configuration has debugPlayerInvincibility=false and
 enableElvenLightBrand=false, as requested. The optional damage protection only
 suppresses finite positive calculated player damage; it does not prevent every
-scripted death or environmental failure. Other options remain in hooks.cpp.
+scripted death or environmental failure. Other options are grouped in sow_settings.hpp.
 
 Army orders default to enableArmyLeaderCommands=true, missionAmbusherLimit=6
 and armyOrderDiagnostics=true for the v2 test. The limit counts additional
@@ -88,7 +90,7 @@ followers in AmbushGroup, BackupGroup and Backup2Group, excluding
 the main attacker; 2..20 is supported and -1 retains the native list. See
 [the prototype guide](ARMY-ORDERS.md) before testing expanded missions.
 
-Cheating Death tuning is enabled in hooks.cpp with experimental settings
+Cheating Death tuning is enabled in sow_settings.hpp with experimental settings
 of 2 minutes / 100%. `-1` retains the native delay/chance; repeat-scar tuning and diagnostics
 have separate switches. This affects eligible main-campaign members, excluding
 imported online and DLC factions. The delay applies when the native engine creates a request, not directly at
@@ -168,7 +170,30 @@ status and diagnostics replace the removed damage overlay. The green outline and
 damage including chained attacks are user-confirmed; the independent CurseSword
 red sword, black/red smoke and player-scoped native Might coexistence are user-confirmed.
 
-Mask buffs are complete. All related diagnostic settings default to false,
+Established mask buffs are complete. General mask diagnostic settings remain false,
 including the temporary first-bonus sword audit. Routine mask installation,
 equip, reward and FX trace messages are quiet. Explicit console-command replies
-and installation/failure warnings remain available; gameplay tuning is unchanged.
+and installation/failure warnings remain available. V10.130 updates Fell Rider's
+weights/radius/stacking and adds mask sword brightness scaling; those extensions
+need gameplay testing.
+
+For the current Fell Rider test, `fellRiderDamageDiagnostics=true` enables
+dedicated `[FellRiderDamage]` aura and before/after damage lines. Other mask
+diagnostics stay disabled. Set that flag false after testing; see
+[Fell Rider diagnostics](FELL-RIDER.md#damage-diagnostics).
+
+V10.131 removes retained trail handles after a native render-queue crash. Blade
+brightness still scales; trail brightness is sampled at draw creation. This
+fixes an unsafe ownership path, while the dump cannot prove the precise crash
+cause. See [the crash note](MASK-SWORD-CRASH.md).
+
+Empress chain streaks accumulate across new execution/Shadow Strike/stealth
+chains while the bonus timer is active. New qualifying chains add to the
+existing count; standalone openers do not refresh it. The default duration is
+five seconds per accumulated kill, capped at thirty seconds. Expiry clears
+the accumulated streak.
+
+The [debug console](DEBUG-CONSOLE.md) uses a modular command array. Command names,
+option keywords, record-name lookups and catalogue filters ignore ASCII case.
+Bare tuning commands show usage and current values; `help <command>` inspects
+one command without executing it. Existing game-thread queuing is retained.

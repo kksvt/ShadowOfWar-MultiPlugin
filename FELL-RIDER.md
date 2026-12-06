@@ -1,4 +1,4 @@
-# Fell Rider beast bonuses — complete (v10.128)
+# Fell Rider beast bonuses — v10.133
 
 While the regular Mask of the Fell Rider is equipped, beasts reached by player
 Elven Light are sent through the native SetBrand action instead of that tick's
@@ -8,19 +8,28 @@ the existing Elven Light Orc-brand feature.
 ```cpp
 constexpr bool fellRiderBeastDomination = true;
 constexpr bool fellRiderBeastBonuses = true;
-constexpr float fellRiderNearbyDamagePercent = 50.0f;
-constexpr float fellRiderBeastRangeMetres = 20.0f;
+constexpr float fellRiderNearbyDamagePercent = 100.0f; // Overall species-weight scale.
+constexpr float fellRiderBeastRangeMetres = 100.0f;
+constexpr float fellRiderSmallBeastDamagePercent = 5.0f;
+constexpr float fellRiderCaragorDamagePercent = 15.0f;
+constexpr float fellRiderGraugDamagePercent = 50.0f;
+constexpr float fellRiderDrakeDamagePercent = 100.0f;
+constexpr bool fellRiderSwordGlow = true;
 constexpr float fellRiderSmallBeastWrath = 20.0f;
-constexpr bool fellRiderStackDamage = false;
+constexpr bool fellRiderStackDamage = true;
 constexpr bool fellRiderWrathFeedback = true;
 constexpr bool fellRiderDiagnostics = false;
+constexpr bool fellRiderDamageDiagnostics = true;
 ```
 
-The current package matches the user's local 50% damage setting; stacking remains
-off. `fellRiderDamage` can change it during play.
+The current package uses additive species weights within 100 metres. The
+overall scale is 100%, meaning the listed values apply unchanged.
+`fellRiderDamage` can scale all weights during play; it no longer specifies a
+uniform per-beast bonus in this configuration.
 
 Use all files in the current package, rebuild x64 C++20 and restart.
-The mask buffs are marked complete. Routine startup/conversion/reward diagnostics
+The established mask buffs are complete; the weighted aura, scalable sword FX
+and unbroken-mount extension need gameplay testing. Routine diagnostics
 are disabled; explicit console tuning/status replies and failure warnings remain.
 Re-equip the mask after loading
 so its affix application is observed. The original elemental-graug summon bonus
@@ -34,7 +43,7 @@ of the Elven Light conversion and damage/Wrath bonuses. See the
 
 ## Nearby-beast rewards
 
-With the mask equipped, an **allied** standard beast dying within 20 metres of
+With the mask equipped, an **allied** standard beast dying within 100 metres of
 Talion requests native Wrath recovery, regardless of who killed it. A graug or
 drake requests enough to fill the native Wrath meter; other supported beasts
 grant 20 Wrath units. Native capacity, restrictions and meter notifications
@@ -48,19 +57,18 @@ rejected or fully capped gains. This is the game's meter effect, not a numeric
 "+20 Wrath" toast; visibility still follows the native HUD's enabled state and
 FX availability. It does not change the reward amount or grant it twice.
 
-While at least one living standard beast is within the same range, Talion's
-finite positive calculated damage gains a single **50%** multiplier. This aura
-counts friendly or hostile beasts; only the death reward is ally-only. More
-beasts do not stack the damage bonus by default. With `fellRiderStackDamage=true`,
-the percentage is added once per nearby living beast: at 50%, two give +100%
-(2x total damage), three give +150% (2.5x), rather than multiplying by 1.5 for
-each beast. Dead/out-of-range beasts do not count. Healing and other actors' damage remain
+Living standard beasts in range contribute **5% per ghul/spider, 15% per
+caragor, 50% per graug and 100% per drake**. This aura counts friendly or hostile
+beasts; only the death reward is ally-only. The weights add, rather than multiply
+each other: one of each plus a spider gives +175%, or 2.75x total damage.
+`fellRiderStackDamage=false` selects the strongest single nearby species bonus.
+Dead/out-of-range beasts do not count. Healing and other actors' damage remain
 unchanged. The multiplier applies to player-attributed damage calculations,
 including damage-over-time where the native source is Talion, rather than only
 melee attacks. Native defenses can still reduce or reject an attack afterward.
 
-The three float settings control the damage percentage, shared radius and small
-beast Wrath reward. `fellRiderBeastBonuses` controls both new rewards separately
+The float settings control species weights, their overall scale, shared radius
+and small-beast Wrath reward. `fellRiderBeastBonuses` controls both rewards separately
 from Elven Light domination; equipment tracking remains available if domination
 is disabled. A zero damage percentage disables just the damage bonus; zero small
 beast Wrath disables just that reward, retaining full graug/drake recovery.
@@ -78,10 +86,11 @@ fellRiderStacking off
 fellRiderStatus
 ```
 
-`fellRiderDamage` accepts a finite percentage from 0 to 10000; 0 disables only
+`fellRiderDamage` accepts a finite percentage from 0 to 10000; 100 applies the
+configured species weights, 50 halves them, and 0 disables only
 the damage bonus. `fellRiderStacking` switches the same per-beast additive rule
 as the configuration boolean. Changes affect subsequent damage calculations
-without re-equipping and reset to hooks.cpp defaults after restarting. Commands
+without re-equipping and reset to sow_settings.hpp defaults after restarting. Commands
 cannot enable a feature disabled at installation. Beast allegiance rules,
 radius and Wrath rewards remain as configured.
 
@@ -100,8 +109,78 @@ away from all beasts. Diagnostic messages report requested rewards and aura
 transitions, without logging every hit. Actual meter behavior and each species'
 native death-event delivery need gameplay verification.
 
-The user reported the earlier beast buffs working; ghul/spider Elven Light
-conversion remains untested. The new pulse and stacking need gameplay testing.
+The earlier beast buffs were reported working. The v10.130 species weights,
+100-metre radius and new visual/domination additions need gameplay testing.
+
+## Damage diagnostics
+
+`fellRiderDamageDiagnostics=true` independently enables `[FellRiderDamage]`
+output in the asynchronous debug console and OutputDebugString. It does not
+enable beast conversion, reward, sword ownership or other mask diagnostics.
+It is enabled in the current package; set it false in sow_settings.hpp and rebuild
+when finished testing.
+
+Aura lines report ghul, spider, caragor, graug and drake counts, each group's
+unscaled percentage contribution, base sum, strongest weight, overall scale,
+stacking mode, effective bonus and radius. They follow the existing 250-ms cache
+refresh and print when composition, scale, mode or effective bonus changes,
+rather than on every frame. Re-equipping resets the summary deduplication.
+
+Damage lines report the attack-definition name, target character type/stats,
+input damage, effective bonus, multiplier, output and non-finite fallback.
+These are each eligible positive player calculation while Fell Rider is worn,
+including a zero bonus when no beasts qualify. Healing, zero/non-finite inputs,
+foreign sources, unequipped masks and a disabled percentage retain their normal
+early returns. No hard entry quota is applied. The values describe the plugin's
+calculated multiplier; they do not measure actual target health loss.
+
+For example, one ghul, one spider, one caragor, one graug and one drake produce
+`activeBonus=+175.00%`; an input of 100 logs `multiplier=2.7500 output=275.000000`.
+
+## Sword indicator and intensity
+
+`fellRiderSwordGlow=true` shows a private sword effect when the actual nearby
+beast bonus is positive, including while idle. It clears when beasts die/leave
+range, the mask is removed, or the player dies. Cache refresh can take 250 ms.
+V10.132 assigns Fell Rider the **red blade and black/red smoke** (palette 5).
+Empress receives the blue blade and dark-purple smoke previously used by Rider.
+The purple trail uses neutral palette 7 tinted RGB (0.025, 0.001, 0.06); it does
+not imply a purple blade palette. Both trails disable their green diffuse
+contribution. No global shader, texture or palette is edited.
+
+Both masks scale blade strength by
+`1 + min(3, log2(1 + activeBonusPercent / 100))`: +100% gives 2x visual strength,
++300% gives 3x, and +700% or more reaches the 4x visual cap. This curve changes
+cosmetics only. Trail RGB brightness samples this value when its draw is first
+created; it no longer updates an existing draw's tint as the bonus changes.
+Empress retains its accumulated streak behavior with the new colour scheme.
+The native Might bridge follows the currently active mask indicator and restores
+ordinary Might visuals afterward. One shared controller avoids competing hooks.
+
+Each trail draw receives one override through a temporary material handle,
+released before its FX callback returns. The native draw retains the parameter
+block. The 64-entry cache stores identities only, and game-thread cleanup makes
+no native handle calls. Retaining those handles until activation cleanup was
+removed after the render-queue crash investigation; see
+[the crash note](MASK-SWORD-CRASH.md). Colour, brightness and stability still
+need gameplay confirmation.
+
+## Unbroken beasts
+
+While Fell Rider is worn, the native caragor/graug/drake broken-or-perk clauses
+accept an observed, live beast of the matching species. These are the Feral
+set's graug/drake clauses and the caragor Shadowmount equivalents. Native
+PredicateStatPredicateTarget passes subject variables as A2 and attacker
+variables as A3; the override requires A3 to match the live mask wearer.
+No beast's IsBroken flag, player's Feral gear ownership, or GameDB is modified.
+Mounted-state, graugapult, range, skill, navigation and other clauses still run.
+
+This extends native domination/Shadow Dominate/Shadowmount selections that use
+those clauses; it does not invent an animation or target-selection route for
+ghuls/spiders. Elven Light already dominates unbroken supported beasts of all
+those species, including ghuls/spiders. Native domination needs gameplay testing
+for each mount type. It shares the existing Empress predicate detour when
+available; otherwise it owns a signature-checked gateway and restores it on exit.
 
 ## Scope and first test
 

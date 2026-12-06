@@ -1,28 +1,26 @@
-v10.128 / Mask buffs complete; diagnostics disabled
+v10.135 / Categorized startup settings and hook lifecycle table
 
-Complete current source package. Rebuild x64 C++20 and restart.
-Only the sole current ZIP is updated; no local-project/game deployment.
+Current source package: rebuild x64 C++20 and restart.
+Only this current ZIP is updated; no local-project/game deployment.
 
-User-confirmed mask buffs are marked complete in the documentation, including
-the Empress red sword/black-red smoke and native Might coexistence. Unreliable
-Empress chain traps and the optional body outline remain disabled.
+All startup setting names and values are preserved in sow_settings.hpp,
+grouped under sow::settings category namespaces. See SETTINGS.md.
+Console commands continue to tune runtime values independently.
 
-empressChainDiagnostics and fellRiderDiagnostics now default to false.
-maskBuffDiagnostics and empressDamageDiagnostics remain false. All other
-startup settings are verified unchanged against the prior package and the
-actual local project. No gameplay tuning changes.
+hooks.cpp now declares each service's install/remove/enable adapters and
+required/optional policy in one hookSteps array. Shared providers precede
+consumers. Required failures roll back; optional failures clean their partial
+state before continuing. Cleanup stops at a failed removal, retains providers,
+refuses unsafe unload and can be retried through ShutdownSoWPlugin.
+Failed installation attempts are tracked, not just successful hooks.
 
-Routine mask installation/equip/reward/FX traces follow the diagnostic flags.
-The temporary independent EmpressSword audit now follows the existing
-empressDamageDiagnostics flag: disabled means no audit arming, controller-count
-polling, or trail/Might audit counters. Palette writes, ownership validation,
-private trail binding, native Might bridge and damage behavior are retained.
-Explicit console tuning/status replies and failure warnings remain available.
+The console is removed last and freed only if allocated by the plugin.
+Optional rage-recovery callbacks are detached. Central sword FX ownership is
+explicit; Empress consumer cleanup leaves the shared Fell Rider service alive.
+No native hook addresses, damage calculations or configured gameplay changed.
+Install/remove still require game threads to be quiescent.
 
-Sword/trail/Might/marker/shared blue fixtures and full normal/optional C++20
-/W4 /WX checks passed. Additional mask attack, General, Fell Rider console and
-Empress native-damage regressions passed. Quiet-mode checks verify the visual
-callbacks still operate while diagnostic counters remain idle. Gameplay was
-confirmed before this cleanup; no new live-game deployment was performed.
-See README.md, MASK-BUFFS.md, FELL-RIDER.md, MASK-ATTACK-REWARDS.md,
-EMPRESS-CHAIN-CARRY.md and VALIDATION.md.
+Fault-injection lifecycle tests, Empress/shared-sword ownership regression,
+native damage, Wraith vulnerability and Fell Rider/console fixtures pass.
+Full normal/optional-rage hooks and DLL entry points pass MSVC C++20 /W4 /WX.
+Live rebuilt startup, masks and shutdown remain untested. See VALIDATION.md.

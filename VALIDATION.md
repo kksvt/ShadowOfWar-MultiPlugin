@@ -1,5 +1,120 @@
 # Validation and remaining limits
 
+## Console command registry — v10.134
+
+One constexpr command array now supplies handlers, usage, descriptions, argument
+bounds and optional current-value callbacks. Dispatch, keywords, catalog filters
+and unique record-name lookups are case-insensitive; canonical native records
+are preserved and ambiguous case-only names refuse fallback selection. Bare
+tuning commands report current values without mutation; help <command> does
+not execute the selected action. Existing optional action/list defaults remain.
+
+Registry/capture tests cover mixed-case names/options/titles/personality,
+current startup/override/native values, read-only queries, help/table coverage,
+duplicate names, numeric/page limits, invalid-input nonmutation and a native
+spawn with an explicit mixed-case body option. Personality creation/picker ABI,
+dead-seat reuse, native chance restoration and Fell Rider/Empress console
+regressions pass, plus full normal/optional C++20 /W4 /WX checks. No startup
+configuration, gameplay hooks or FX policy changes; live console testing pending.
+
+## Fell Rider damage diagnostics — v10.133
+
+Dedicated damage diagnostics default on; general mask/Fell Rider diagnostics
+remain off. Aura summaries track per-species contributions and relevant changes
+on the existing cached scan. Per-calculation lines show attack/target context,
+before/after values and multiplier, including eligible zero-bonus calculations.
+There is no entry quota. These are calculated values, not measured health loss.
+
+Capture fixtures verify exact mixed-species counts and +175%/2.75x arithmetic,
+attack/target labels, unchanged results, summary deduplication, zero-beast output,
+healing/foreign-source exclusions and silent output when disabled. Existing
+native/mask/Wraith/console regressions and full normal/optional C++20 /W4 /WX
+checks pass. No damage or FX policy changes; runtime gameplay capture is pending.
+
+## Mask colour assignments — v10.132
+
+Fell Rider now uses red blade/black-red smoke; Empress uses blue blade/dark-purple
+smoke. Only the style-to-palette selection changes in source. Brightness, damage,
+Might ownership and the temporary-handle crash mitigation remain unchanged.
+Fixtures verify both mask palette/tint assignments and owner-specific cleanup.
+The user reports the v10.131 hotfix appears to work; that is encouraging but not
+proof of the original crash's exact cause or long-term stability.
+
+## Render-queue crash mitigation — v10.131
+
+The latest dump has an execute AV in native command-queue dispatch, targeting
+heap object data. The dump's plugin CodeView identity matches the local DLL.
+It omits the failing command ring, so it cannot identify the writer or prove
+the precise cause. The last sword style is Empress; the controller and trail
+cache have already been cleared. The user reports Empress was equipped.
+
+Static tracing finds an unsafe new path: v10.130 retained native material
+handles and released them from game-thread Clear. Handle construction borrows
+its queue owner, Release enqueues work through that owner, and the explicit
+queue allocator uses unsynchronized cursor stores. Retention does not establish
+queue-owner lifetime or permission to write from that other thread. This is a
+plausible contributor, not a proven reconstruction of the captured crash.
+
+The hotfix restores temporary handles: create/configure/bind/release entirely
+within the owning FX callback. Cleanup stores/clears identities only. Blade
+brightness scaling, mask colours, weighted damage and domination remain; trail
+brightness is sampled at draw creation instead of updated afterward. The new
+fixture rejects foreign-thread Release and checks no native calls occur during
+cache cleanup. Earlier fake-native fixtures missed this ownership restriction.
+Retest executions and buff expiry/mask switches in game. See
+[the crash note](MASK-SWORD-CRASH.md).
+
+## Weighted Fell Rider and mask sword FX — v10.130
+
+Default species weights are 5% per ghul/spider, 15% per caragor, 50% per graug
+and 100% per drake, additive within 100m. The existing percentage command now
+scales these weights (100 = unchanged); stacking-off selects the strongest
+single weight. Existing ally-only Wrath reward amounts are retained, using
+the same configured 100m radius. Dead, stale, out-of-range and other actors
+remain excluded. The bounded observed-beast cache is reused.
+
+Rider requests a dark-purple trail around a stock blue-glowing blade while its
+actual damage bonus is positive. Both mask indicators scale brightness with
+bonus strength, capped at 4x. Stock blade palettes do not contain purple; a
+fully purple blade emission is not implemented. Shared private ownership and
+the native Might bridge remain. V10.131 uses one temporary material handle per
+draw, released within its FX callback; no handle is retained for cleanup.
+These visual changes need gameplay confirmation.
+
+## Fell Rider unbroken mount clauses — v10.130
+
+Static GameDB and IDA tracing identify six caragor/graug/drake broken-or-perk
+predicates and the target/attacker variable ordering. A scoped policy accepts
+only matching live observed beasts and the equipped player. Other predicates,
+species, skills and targeting clauses remain native. No global broken flags or
+Feral set ownership are written. Elven Light already handles unbroken beasts;
+native Shadow Dominate/Shadowmount coverage still needs each species tested.
+No new ghul/spider native targeting animations are introduced.
+
+Fixtures cover weighted arithmetic, mixed groups, strongest mode, global scale,
+100m edge, death/identity, foreign/reversed contexts, exact predicate species,
+shared/standalone detour lifetime, FX owner isolation, bounded brightness and
+retained-handle colour updates. Full normal/optional C++20 /W4 /WX checks and
+current mask/native/Wraith/console regressions pass. No live deployment occurred.
+
+## Empress streak accumulation — v10.129
+
+New qualifying chains accumulate into an unexpired Empress bonus rather than
+replacing it with the latest chain's kill count. A per-chain credited count
+prevents prior kills being added again. Opener-only attacks do not extend or
+strengthen the grant. Duration uses the accumulated count and the existing cap;
+expiry, death and equipment changes clear the contribution and credited count.
+Diagnostics and all configuration values remain unchanged.
+
+Regression coverage includes same-family and mixed-family restarts, observed/
+missing openers, duplicate notifications, per-kill credit, capped duration,
+expiry inside event handling without a player update, native damage/cache
+updates, runtime tuning and contribution cleanup. Gameplay retest is pending.
+
+The current native/Wraith/console/mask regressions and full normal/optional
+C++20 /W4 /WX checks passed, including the targeted same-family counter-reset
+and exact-expiry cases. Only the chain-carry header changes gameplay behavior.
+
 ## Completed mask buffs — v10.128
 
 The user confirmed the mask buffs work and requested they be marked complete.
@@ -438,3 +553,15 @@ Record the build/configuration, observed source and target, mission/capture stag
 and behavior. Attach an automatic export and, when useful, a post-load F8 snapshot.
 Short self-resolving command hesitation is still useful evidence; no minimum
 stall duration or exact ranked-fort replay is required.
+
+## v10.135 — Settings namespaces and hook lifecycle registry
+
+All archived startup names/values (including console and optional rage settings)
+are preserved. The required/optional fault-injection fixture covers every step
+position, failed partial cleanup, reverse dependency retention, shutdown retries,
+disabled entries, repeat calls and C++ exceptions. Full hooks compile in both
+rage-macro configurations with MSVC x64 C++20 /W4 /WX. Empress/native damage,
+shared Wraith vulnerability and Fell Rider/console fixtures pass, including
+Empress removal leaving a centrally owned sword FX service alive.
+Gameplay defaults and native hook addresses are unchanged. Rebuilt in-game startup,
+mask effects and explicit shutdown remain runtime checks; no game deployment was made.

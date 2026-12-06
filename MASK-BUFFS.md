@@ -28,7 +28,7 @@ constexpr bool buffMaskOfTheGeneral = true;
 constexpr bool maskBuffDiagnostics = false;
 ```
 
-Change settings in hooks.cpp, rebuild x64 and restart. Routine installation
+Change settings in sow_settings.hpp, rebuild x64 and restart. Routine installation
 messages require diagnostics; failure warnings remain visible. Equip each mask after loading;
 if already wearing it, switch to another cloak and back for the first test.
 

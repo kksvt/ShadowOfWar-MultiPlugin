@@ -19,6 +19,16 @@ using FloatParameterFn=void(__fastcall*)(Address,unsigned,float);
 // k_fEmissiveLUT, the native "k_f" prefix + FX property "EmissiveLUT".
 inline constexpr unsigned paletteHash=0xA8F210E9;
 inline constexpr float redPalette=5.0f; // Shipped emissivelut_5_cursed: red.
+inline unsigned strengthHash=0; // k_fWeaponEmissiveScale; resolved with the native hash.
+enum class Style {Empress,FellRider};
+inline Style ownerStyle=Style::Empress;
+inline std::atomic<float> selectedPalette{redPalette},selectedStrength{1};
+inline float Strength(float bonus){return 1.0f+(std::min)(3.0f,std::log2(1.0f+(std::max)(0.0f,bonus)/100.0f));}
+inline empress_sword_trail::Appearance TrailAppearance(){
+    const float palette=selectedPalette.load(std::memory_order_relaxed),strength=selectedStrength.load(std::memory_order_relaxed);
+    return palette==1.0f?empress_sword_trail::Appearance{7.0f,{0.025f*strength,0.001f*strength,0.06f*strength}}:
+        empress_sword_trail::Appearance{redPalette,{strength,strength,strength}};
+}
 inline ParametersFn originalParameters=nullptr,originalInitialParameters=nullptr;
 inline std::unique_ptr<PLH::x64Detour> parametersHook,initialParametersHook;
 inline std::uint64_t parametersTrampoline=0,initialParametersTrampoline=0;
@@ -131,9 +141,12 @@ inline void Tint(Address key,Address parameters){
     if(!object || parameterType!=image+0x1DC47B8 || !setter)return;
     // CMaterialOverrideHandle::SetParamFloat; its queued copy retains no pointer
     // to our stack. Native strength/mask and all unrelated parameters stay intact.
-    reinterpret_cast<FloatParameterFn>(setter)(object,hash,redPalette);
+    reinterpret_cast<FloatParameterFn>(setter)(object,hash,selectedPalette.load(std::memory_order_relaxed));
+    // Override only a parameter explicitly present in this private controller.
+    for(unsigned i=0;strengthHash && i<8;++i)if(At<unsigned>(props,0xB0+0x20*i).value==strengthHash){
+        reinterpret_cast<FloatParameterFn>(setter)(object,strengthHash,selectedStrength.load(std::memory_order_relaxed));break;}
     if(tracing)++traceWrites;
-    if(!tintReported.exchange(true))Log("CurseSword red emissive palette 5 submitted to private FX; native Might effect excluded");
+    if(!tintReported.exchange(true))Log("mask sword palette and intensity submitted to private FX; canonical unrelated effects excluded");
 }
 inline void __fastcall Parameters(Address key,Address parameters,float time){originalParameters(key,parameters,time);if(traceArmed.load(std::memory_order_relaxed))++traceUpdates;Tint(key,parameters);}
 inline void __fastcall InitialParameters(Address key,Address parameters,float time){originalInitialParameters(key,parameters,time);if(traceArmed.load(std::memory_order_relaxed))++traceInitial;Tint(key,parameters);}
@@ -215,6 +228,7 @@ inline void Clear() noexcept {
     // release this owned controller, including after player identity changes.
     if(previous && destroy){destroy(0,previous);Log("CurseSword visual controller released; no combat buff removed");}
 }
+inline void ClearOwned(Style style){if(ownerStyle==style)Clear();}
 inline void Observe(){
     if(traceArmed.load(std::memory_order_relaxed) && GetTickCount64()>=traceDue)FinishTrace();
     if(!diagnostics || !state.controller)return;const auto now=GetTickCount64();if(now<state.next)return;state.next=now+500;
@@ -248,6 +262,14 @@ inline void Sync(Address stats,Address actor,bool active){
     if(mapping && mapping->red==records.sequence)mightOwner.store(std::make_shared<const MightOwner>(MightOwner{id,*mapping}));
     Log("CurseSword cosmetic equipment FX initialized; no curse damage or combat buff granted");Observe();
 }
+inline void SyncBonus(Address stats,Address actor,float percent,Style style=Style::Empress){
+    if(!enabled)return;
+    if(!std::isfinite(percent) || percent<=0){ClearOwned(style);return;}
+    if(ownerStyle!=style){Clear();ownerStyle=style;}
+    selectedPalette=style==Style::FellRider?redPalette:1.0f;
+    selectedStrength=Strength(percent);
+    Sync(stats,actor,true);
+}
 inline bool Remove(){
     Clear();enabled=false;
     if(!empress_might_fx::Remove())return false;
@@ -258,7 +280,8 @@ inline bool Remove(){
     create=nullptr;init=nullptr;destroy=nullptr;originalSequence=nullptr;originalParameters=nullptr;originalInitialParameters=nullptr;image=0;report=nullptr;return true;
 }
 inline bool Install(Address base,bool requested,bool log=false){
-    if(enabled || hook || parametersHook || initialParametersHook)return false;if(!requested)return true;
+    if(enabled)return base==image;
+    if(hook || parametersHook || initialParametersHook)return false;if(!requested)return true;
     diagnostics=log;
     constexpr std::array<unsigned char,12> c{0x40,0x53,0x48,0x83,0xEC,0x20,0x48,0x8B,0xD9,0xB9,0x50,0};
     constexpr std::array<unsigned char,12> i{0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x6C,0x24,0x10,0x48,0x89};
@@ -279,8 +302,9 @@ inline bool Install(Address base,bool requested,bool log=false){
     if(!initialParametersHook->hook()){initialParametersHook.reset();Remove();return false;}
     originalInitialParameters=PLH::FnCast(initialParametersTrampoline,static_cast<ParametersFn>(nullptr));
     image=base;create=reinterpret_cast<CreateFn>(base+0x733F48);init=reinterpret_cast<InitFn>(base+0x158B70);
+    strengthHash=reinterpret_cast<unsigned(__fastcall*)(const char*,Address,unsigned)>(base+0x423E70)("k_fWeaponEmissiveScale",0,0);
     destroy=reinterpret_cast<DestroyFn>(base+0x158988);
-    if(!empress_sword_trail::Install(base,&OwnTrailFrame,log))
+    if(!empress_sword_trail::Install(base,&OwnTrailFrame,log,&TrailAppearance))
         sow::console::Write("[EmpressSword] trail overlay installation unavailable; red blade retained\n");
     if(!empress_might_fx::Install(base,&RedirectMight,log))
         sow::console::Write("[EmpressSword] native Might visual bridge unavailable; private sword indicator retained\n");

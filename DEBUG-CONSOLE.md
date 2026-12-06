@@ -1,7 +1,7 @@
-# Gameplay debug console — v10.109
+# Gameplay debug console — v10.134
 
 Experimental debug tools for the inspected SoW build. Rebuild/restart and look
-for `[SoWDebug] v14 installed`. Set `enableDebugConsole=true` and
+for `[SoWDebug] v15 installed`. Set `enableDebugConsole=true` and
 `enableDebugCommands=true`. Command input is independent of
 `enableCheatDeathTuning`. hooks.cpp includes, installation and removal are wired.
 
@@ -15,6 +15,58 @@ and remains configurable with `forgeChance`, default 5%.
 
 Click the plugin's Windows console, type a command and press Enter. Input is
 queued; return to/resume the game for execution on the native update thread.
+
+## Commands, help and current values
+
+Command names and option keywords are ASCII case-insensitive. `CheatDeathChance`,
+`cheatdeathchance` and `CHEATDEATHCHANCE` select the same command; `ON`, `Off`,
+`NATIVE`, `ALL`, `ORC` and `OLOG` work like their lowercase spellings. Title,
+scar and personality lookups and catalogue substring filters also ignore ASCII
+case. Native records retain their original canonical names. An exact record
+name wins; an ambiguous case-only match is refused rather than selected arbitrarily.
+
+Typing a tuning command without arguments prints its accepted arguments and
+current setting, without changing it. This covers `cheatDeathChance`,
+`forgeChance`, `fellRiderDamage`, `fellRiderStacking`, `empressChainDamage` and
+`forceCheatDeath`. Chance help distinguishes a startup setting from a console
+override and reports whether the hooks are available. Native mode displays
+`native (-1)` rather than claiming a fixed roll probability.
+
+```text
+cheatdeathchance
+CHEATDEATHCHANCE 50
+help cheatdeathchance
+fellriderstacking
+EMPRESSCHAINDAMAGE NATIVE
+```
+
+For example, after setting 50, bare `cheatdeathchance` prints its syntax and
+`current cheatDeathChance=50.00%`. `help <command>` shows the same usage/current
+value without executing that command. `help` lists the registered commands.
+Optional-argument actions retain their defaults: bare `revealIntel` still
+reveals the current region, and bare list commands still show page zero; they
+also print their available arguments first. Queries use the same queued
+game-thread execution as other commands, so resume play to receive the result.
+
+### Adding a command
+
+The `commandTable` array in sow_debug_commands.hpp is the single source for
+dispatch and help. Each entry declares its canonical name, argument synopsis,
+description, minimum/maximum argument counts, handler and optional current-value
+callback. Argument counts exclude the command name; handlers receive an
+`Arguments` vector with the canonical command name at index zero. The parser
+enforces each entry's bounds, so adding a command does not require extending
+an if/else dispatcher or a separate global token limit. Native gameplay helpers
+and their eligibility checks remain separate from these command handlers.
+
+Define the handler/current callback before the array, then append an entry:
+
+```cpp
+Command{"example", "<value>", "description", 1, 1, &RunExample, &CurrentExample},
+```
+
+Use a null/omitted current callback for actions without a persistent setting.
+The reader thread still only queues text; native work stays on the game thread.
 
 Empress chain damage can be tuned during play:
 
@@ -43,15 +95,17 @@ fellRiderStacking off
 fellRiderStatus
 ```
 
-The percentage accepts 0..10000 (0 disables damage only). Stacking adds that
-percentage once per nearby living beast: 50% with two beasts gives +100% total.
-With stacking off, any number of nearby beasts grants a single bonus. Both
+The percentage accepts 0..10000 (0 disables damage only). In the current weighted
+configuration, 100 applies the configured species weights and 50 halves them.
+Stacking adds the weights; with stacking off, the strongest single nearby
+species weight applies. The status/argument-free query reports both the
+configured scale and active bonus. Both
 commands require installed/enabled Fell Rider beast bonuses, apply without
 re-equipping and reset on restart. They do not change Wrath rewards or radius.
 See [Fell Rider](FELL-RIDER.md) for configuration and the native Wrath-meter pulse.
 This is not the game's internal console and does not accept arbitrary scripts.
-The queue holds 16 lines, each at most 255 characters. Names are case-sensitive
-database record names. Output can interleave with the plugin's other diagnostics.
+The queue holds 16 lines, each at most 255 characters. Database names resolve
+case-insensitively as described above. Output can interleave with other diagnostics.
 Existing console mouse/selection flags are retained; only line/echo input modes
 change while the input reader is active, and those modes are restored on removal.
 

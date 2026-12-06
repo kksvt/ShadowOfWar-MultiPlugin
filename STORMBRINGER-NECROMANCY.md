@@ -1,6 +1,6 @@
 # Stormbringer cursed skin and necromancy — v10.92
 
-`buffStormbringerNecromancy = true` in hooks.cpp enables additions to future
+`buffStormbringerNecromancy = true` in sow_settings.hpp enables additions to future
 main-campaign Stormbringer transformations. Add the new
 `sow_stormbringer_necromancy.hpp`, rebuild x64 C++20 and restart. Startup prints
 `[Stormbringer] v1 installed`. Existing Stormbringers are not retrofitted.

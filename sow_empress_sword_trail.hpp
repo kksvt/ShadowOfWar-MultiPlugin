@@ -18,9 +18,13 @@ inline std::uint64_t initTrampoline=0,updateTrampoline=0;
 inline std::atomic<bool> enabled{false},diagnostics{false};inline Address image=0;
 inline bool(*ownsFrame)(Address)=nullptr;
 inline unsigned fireLut=0,balefire=0,diffuseMult=0,tint=0;
+struct Appearance {float palette=5;std::array<float,3> colour{1,1,1};bool operator==(const Appearance&)const=default;};
+inline Appearance(*appearance)()=nullptr;
 struct Binding {Address key=0,frame=0,draw=0;};
 inline std::array<Binding,64> bindings{};inline std::mutex mutex;
 inline std::atomic<unsigned> attempts{0},bound{0};inline std::atomic<Address> observedDrawType{0},observedSetter{0};
+// Clear may run on the game thread after the FX callback/queue owner has gone.
+// Cache identities only: never retain or release native handles from here.
 inline void Clear() noexcept {std::lock_guard<std::mutex> lock(mutex);bindings={};}
 inline bool Owned(Address key,Address& frame){
     if(!enabled.load(std::memory_order_relaxed) || !ownsFrame || At<Address>(key,0).value!=image+0x1DB7EE8)return false;
@@ -35,6 +39,7 @@ inline void Apply(Address key){
     // Recheck after the lock: game-thread expiry clears ownership before cache.
     if(!ownsFrame(frame))return;
     Binding* slot=nullptr;
+    const Appearance style=appearance?appearance():Appearance{};
     for(auto& b:bindings){if(b.key==key && b.frame==frame && b.draw==draw)return;if(!b.key && !slot)slot=&b;}
     if(!slot)return;
     const bool tracing=diagnostics.load(std::memory_order_relaxed);if(tracing)++attempts;
@@ -54,13 +59,13 @@ inline void Apply(Address key){
             // Shader: LUT emission + DiffuseMult * vertex colour. Disable the
             // green diffuse contribution while preserving alpha/dark smoke.
             // Neutral Tint avoids multiplying the red lookup by a colour mask.
-            constexpr float white[]{1,1,1};
-            api.scalar(handle,fireLut,5.0f);api.scalar(handle,balefire,0.0f);api.scalar(handle,diffuseMult,0.0f);
-            reinterpret_cast<VectorFn>(vector)(handle,tint,white);
-            api.bind(draw,0,&handle); // Queued bind retains its parameter block.
-            if(tracing)++bound;
+            api.scalar(handle,fireLut,style.palette);api.scalar(handle,balefire,0.0f);api.scalar(handle,diffuseMult,0.0f);
+            reinterpret_cast<VectorFn>(vector)(handle,tint,style.colour.data());
+            api.bind(draw,0,&handle);if(tracing)++bound;
         }
     }
+    // Bind retains the parameter block. Release our temporary handle on this
+    // same callback/queue, not later from Service/Clear or a different thread.
     api.release(handle);
 }
 inline bool __fastcall Init(Address key,Address context){const bool result=originalInit(key,context);Apply(key);return result;}
@@ -68,9 +73,9 @@ inline void __fastcall Update(Address key){originalUpdate(key);Apply(key);}
 inline bool Remove(){
     enabled=false;Clear();
     for(auto* h:{&updateHook,&initHook}){if(*h){if(!(*h)->unHook())return false;h->reset();}}
-    originalInit=nullptr;originalUpdate=nullptr;ownsFrame=nullptr;api={};image=0;return true;
+    originalInit=nullptr;originalUpdate=nullptr;ownsFrame=nullptr;appearance=nullptr;api={};image=0;return true;
 }
-inline bool Install(Address base,bool(*ownership)(Address),bool log=false){
+inline bool Install(Address base,bool(*ownership)(Address),bool log=false,Appearance(*style)()=nullptr){
     if(enabled || initHook || updateHook || !base || !ownership)return false;
     diagnostics=log;
     constexpr std::array<unsigned char,12> initBytes{0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x7C,0x24,0x10,0x55,0x48};
@@ -85,7 +90,7 @@ inline bool Install(Address base,bool(*ownership)(Address),bool log=false){
         Read<std::array<unsigned char,10>>(base+0x3094FC).value!=floatBytes ||
         Read<std::array<unsigned char,8>>(base+0x1BF718).value!=releaseBytes ||
         Read<std::array<unsigned char,10>>(base+0x1B4564).value!=bindBytes)return false;
-    image=base;ownsFrame=ownership;
+    image=base;ownsFrame=ownership;appearance=style;
     using HashFn=unsigned(__fastcall*)(const char*,Address,unsigned);const auto hash=reinterpret_cast<HashFn>(base+0x423E70);
     fireLut=hash("k_fFireLUT",0,0);balefire=hash("k_fBalefire",0,0);diffuseMult=hash("k_fDiffuseMult",0,0);tint=hash("k_cTint",0,0);
     api={reinterpret_cast<CreateFn>(base+0x4C37C4),reinterpret_cast<FloatFn>(base+0x3094FC),reinterpret_cast<ReleaseFn>(base+0x1BF718),reinterpret_cast<BindFn>(base+0x1B4564)};

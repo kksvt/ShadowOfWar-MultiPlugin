@@ -12,6 +12,7 @@ using FloatFn=wraith_burn_vulnerability::FloatFn;
 inline FloatFn readFloat=nullptr;inline ring_might::AddVariableFn addVariable=nullptr;
 using PredicateFn=bool(__fastcall*)(Address,Address,Address);
 inline PredicateFn originalPredicate=nullptr;
+inline bool(*additionalPredicate)(Address,Address,Address)=nullptr;
 inline std::unique_ptr<PLH::x64Detour> predicateHook;inline QueryGateway predicateGateway;inline std::uint64_t predicateTrampoline=0;
 inline std::atomic<Address> enabledVariables{0},gateRecord{0};
 using FormulaPolicy=wraith_burn_vulnerability::FormulaOverride;
@@ -62,7 +63,7 @@ inline Bindings Resolve(const masks::Grant& g){const auto owner=At<Address>(g.va
 inline Bindings(*resolve)(const masks::Grant&)=&Resolve;
 struct Victim {Address actor=0,stats=0;unsigned handle=0;};
 struct State {
-    masks::Grant wearer{};Bindings records{};unsigned handle=0,counter=0,kills=0,bonusKills=0;Family family=Family::None;
+    masks::Grant wearer{};Bindings records{};unsigned handle=0,counter=0,kills=0,creditedKills=0,bonusKills=0;Family family=Family::None;
     ULONGLONG lastKill=0,until=0;float nativeRate=0,suppressed=0,applied=0;
     std::array<Victim,256> victims{};
 };inline State state{};
@@ -77,14 +78,14 @@ inline void Add(Address record,float delta){if(!delta)return;const bool prior=ch
 inline void SetContribution(float amount){if(!std::isfinite(amount))return;const float delta=amount-state.applied;
     state.applied=amount;enabledVariables=amount>0?state.wearer.variables:0;Add(state.records.allDamage,delta);
     empress_damage_fx::Sync(state.wearer.stats,state.wearer.actor,amount>0);
-    empress_sword_fx::Sync(state.wearer.stats,state.wearer.actor,amount>0);}
+    empress_sword_fx::SyncBonus(state.wearer.stats,state.wearer.actor,config.swordGlow?amount*100:0);}
 inline void ClearBonus(const char* reason){const bool had=state.until!=0 || state.applied!=0;
-    if(LiveState())SetContribution(0);else {state.applied=0;enabledVariables=0;empress_damage_fx::Clear();empress_sword_fx::Clear();}
-    state.until=0;state.kills=0;state.bonusKills=0;state.counter=0;state.family=Family::None;state.lastKill=0;state.victims={};
+    if(LiveState())SetContribution(0);else {state.applied=0;enabledVariables=0;empress_damage_fx::Clear();empress_sword_fx::ClearOwned(empress_sword_fx::Style::Empress);}
+    state.until=0;state.kills=0;state.creditedKills=0;state.bonusKills=0;state.counter=0;state.family=Family::None;state.lastKill=0;state.victims={};
     if(had)Log(reason);}
 inline void Release(const char* reason){
     if(LiveState()){SetContribution(0);const float restore=state.suppressed;state.suppressed=0;Add(state.records.perLink,restore);}
-    empress_damage_fx::Clear();empress_sword_fx::Clear();if(state.wearer.instance)Log(reason);state={};enabledVariables=0;gateRecord=0;}
+    empress_damage_fx::Clear();empress_sword_fx::ClearOwned(empress_sword_fx::Style::Empress);if(state.wearer.instance)Log(reason);state={};enabledVariables=0;gateRecord=0;}
 inline float Rate(){const float value=damagePercent.load();return value<0?state.nativeRate:value/100;}
 inline bool Bind(const masks::Grant& wearer){
     if(Same(state.wearer,wearer,state.handle))return true;
@@ -106,7 +107,7 @@ inline void Service(Address stats){
     if(!health.readable || !std::isfinite(health.value) || health.value<=0){ClearBonus("player inactive; bonus removed");return;}
     if(state.until && clock()>=state.until)ClearBonus("expired; bonus removed");
     empress_damage_fx::Sync(state.wearer.stats,state.wearer.actor,state.applied>0);
-    empress_sword_fx::Sync(state.wearer.stats,state.wearer.actor,state.applied>0);
+    empress_sword_fx::SyncBonus(state.wearer.stats,state.wearer.actor,config.swordGlow?state.applied*100:0);
 }
 inline void Update(Address stats){if(previousUpdate)previousUpdate(stats);Service(stats);}
 inline bool SetDamagePercent(float percent){
@@ -145,14 +146,18 @@ inline void OnEvent(Address event){
     if(continued || (state.family==family && ordinal==state.counter))
         for(unsigned i=0;i<state.kills;++i)if(state.victims[i].actor==actor && state.victims[i].stats==target && state.victims[i].handle==victimHandle.value)return;
     // An independent opener cannot refresh an existing buff. Keep its identity
-    // for a possible following link; bonusKills records the active grant.
-    if(!continued){state.kills=0;state.victims={};}
+    // for a possible following link. A new qualifying chain adds its previously
+    // uncredited kills to bonusKills while the existing grant is still active.
+    if(!continued){state.kills=0;state.creditedKills=0;state.victims={};}
     if(state.kills>=state.victims.size())return;
     state.victims[state.kills++]={actor,target,victimHandle.value};state.counter=ordinal;state.family=family;state.lastKill=now;
     if(!ordinal)return;
-    const auto duration=(std::min)(config.maxSeconds,config.secondsPerKill*state.kills);
-    state.until=now+static_cast<ULONGLONG>(duration*1000);state.bonusKills=state.kills;SetContribution(Rate()*state.bonusKills);
-    char line[200]{};std::snprintf(line,sizeof(line),"chain kills=%u counter=%u rate=%.2f%% ownedBonus=+%.2f%% duration=%.1fs",state.bonusKills,state.counter,Rate()*100,state.applied*100,duration);Log(line);
+    const unsigned gained=state.kills-state.creditedKills;
+    if(gained>UINT32_MAX-state.bonusKills)return;
+    state.bonusKills+=gained;state.creditedKills=state.kills;
+    const auto duration=(std::min)(config.maxSeconds,config.secondsPerKill*state.bonusKills);
+    state.until=now+static_cast<ULONGLONG>(duration*1000);SetContribution(Rate()*state.bonusKills);
+    char line[220]{};std::snprintf(line,sizeof(line),"chain kills=%u added=%u accumulated=%u counter=%u rate=%.2f%% ownedBonus=+%.2f%% duration=%.1fs",state.kills,gained,state.bonusKills,state.counter,Rate()*100,state.applied*100,duration);Log(line);
 }
 // Observation only: original native damage has already consumed the stat.
 inline void ObserveDamage(Address source,Address attack,float damage,char a3,const CalculationTrace& trace={}){
@@ -183,6 +188,7 @@ inline bool ShadowFormula(Address variables,Address record,Address other,float& 
 // Override its result, never the underlying Mirian perk bool: pickup procs and
 // native Raider gear ownership therefore retain their original behavior.
 inline bool __fastcall Predicate(Address predicate,Address sourceVariables,Address targetVariables){
+    if(additionalPredicate && additionalPredicate(predicate,sourceVariables,targetVariables))return true;
     const auto enabled=enabledVariables.load();
     if(enabled && sourceVariables==enabled && predicate){
         const auto known=gateRecord.load();
@@ -192,6 +198,7 @@ inline bool __fastcall Predicate(Address predicate,Address sourceVariables,Addre
     return originalPredicate(predicate,sourceVariables,targetVariables);
 }
 inline Address __fastcall Event(Address first,Address event){const auto result=originalEvent(first,event);OnEvent(event);return result;}
+inline bool ownsSwordService=false;
 inline bool Remove(){
     if(predicateHook){if(!predicateHook->unHook())return false;predicateHook.reset();}if(!predicateGateway.Remove())return false;
     if(hook){if(!hook->unHook())return false;hook.reset();}if(!gateway.Remove())return false;
@@ -203,7 +210,7 @@ inline bool Remove(){
     if(formulaOwner==FormulaOwner::Mask && masks::additionalFormula==&ShadowFormula)masks::additionalFormula=previousFormula;
     {std::lock_guard<std::recursive_mutex> lock(stateMutex);Release("removed; original chain stat restored where still valid");}
     empress_damage_fx::Remove();
-    if(!empress_sword_fx::Remove())return false;
+    if(ownsSwordService){if(!empress_sword_fx::Remove())return false;ownsSwordService=false;}
     installed=false;shared=false;previousBefore=nullptr;previousAfter=nullptr;previousUpdate=nullptr;previousEvent=nullptr;originalEvent=nullptr;
     readFloat=nullptr;addVariable=nullptr;categories=nullptr;categoryValue=nullptr;done=nullptr;originalPredicate=nullptr;previousFormula=nullptr;formulaOwner=FormulaOwner::None;damagePercent=-1;return true;
 }
@@ -243,6 +250,10 @@ inline bool Install(Address base,Config requested={},bool log=false){
     previousUpdate=grunt_command::onPlayerStatsUpdate;grunt_command::onPlayerStatsUpdate=&Update;installed=true;
     if(!empress_damage_fx::Install(base,config.glow,config.glowFill))Log("material indicator configuration/signature check failed; damage bonus retained",true);
     empress_damage_fx::report=&GlowLog;
+    const bool swordWasEnabled=empress_sword_fx::enabled;
+    // Own an independent attempt too: a failed install may retain partial
+    // resources whose cleanup must be retried before the plugin can unload.
+    if(!swordWasEnabled && config.swordGlow)ownsSwordService=true;
     if(!empress_sword_fx::Install(base,config.swordGlow,diagnostics))Log("CurseSword visual controller install failed; damage bonus retained",true);
     empress_sword_fx::report=&GlowLog;
     Log("v24 installed; native Raider damage retained; player Might FX follow active red sword indicator");return true;

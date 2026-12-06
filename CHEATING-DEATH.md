@@ -70,7 +70,7 @@ outside the death-marking recovery scope.
 
 ## Configuration and scope
 
-Settings in hooks.cpp, followed by an x64 rebuild and game restart:
+Settings in sow_settings.hpp, followed by an x64 rebuild and game restart:
 
 ```cpp
 constexpr bool enableCheatDeathTuning = true;

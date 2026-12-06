@@ -76,7 +76,7 @@ See [implementation, limits and first test](WRAITH-BURN-VULNERABILITY.md).
 
 ## Range configuration (v10.48)
 
-In hooks.cpp, set:
+In sow_settings.hpp, set:
 
 ```cpp
 constexpr float wraithBurnOneBarRangeMeters = 6.5f;
@@ -182,7 +182,7 @@ routing document for their interpretation. Either equipment configuration is use
 
 ## Configuration
 
-In hooks.cpp:
+In sow_settings.hpp:
 
 ```cpp
 constexpr bool enableWraithBurn = true;

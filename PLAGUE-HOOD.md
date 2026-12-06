@@ -37,7 +37,7 @@ present or globally change how item exclusions are evaluated.
 
 ## Implementation
 
-Set fixPlagueBringerHood=true in hooks.cpp (default). A guarded detour at
+Set fixPlagueBringerHood=true in sow_settings.hpp (default). A guarded detour at
 0x14061B868 intercepts native equipment insertion. It handles only all of:
 
 - a member with one of the three Blight-family roles;
