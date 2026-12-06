@@ -1,26 +1,36 @@
-v10.135 / Categorized startup settings and hook lifecycle table
+v10.147 / Native captain tint catalog
 
-Current source package: rebuild x64 C++20 and restart.
-Only this current ZIP is updated; no local-project/game deployment.
+Rebuild x64 C++20 and restart. Include the new sow_spawn_tint_catalog.hpp.
+Current source ZIP only; no project/game deployment.
+All 111 startup defaults, damage calculations and mask caps are preserved.
 
-All startup setting names and values are preserved in sow_settings.hpp,
-grouped under sow::settings category namespaces. See SETTINGS.md.
-Console commands continue to tune runtime values independently.
+60 native color palettes plus Native/default are supported by spawnCaptain.
+Examples:
+  listTints
+  listTints - 1
+  listTints purple
+  spawnCaptain Role_ManHunter tint=AllRed
+  spawnCaptain Role_ManHunter tint=PurpleGold
+  spawnCaptain Role_ManHunter tint=IT_AllDarkGreen_Tint
+Aliases, full item names, options and command names are case-insensitive.
+The list prints affected colors and availability, 20 per page, starting at 0.
+Its 61 entries occupy pages 0 through 3. Native leaves a new spawn unmodified.
 
-hooks.cpp now declares each service's install/remove/enable adapters and
-required/optional policy in one hookSteps array. Shared providers precede
-consumers. Required failures roll back; optional failures clean their partial
-state before continuing. Cleanup stops at a failed removal, retains providers,
-refuses unsafe unload and can be retried through ShutdownSoWPlugin.
-Failed installation attempts are tracked, not just successful hooks.
+All palette records were checked for color-only behavior: no gear/stat/skill/
+buff/combat-action/model replacement grants. Some affect only hair/skin/paint/
+banners; some mix several colors. AllRed retains ordinary metal, for example.
+Tribe palette names do not change the actual tribe or attacks. Empty native
+clear entries do not synthesize a channel clear; supplied colors only are synced.
 
-The console is removed last and freed only if allocated by the plugin.
-Optional rage-recovery callbacks are detached. Central sword FX ownership is
-explicit; Empress consumer cleanup leaves the shared Fell Rider service alive.
-No native hook addresses, damage calculations or configured gameplay changed.
-Install/remove still require game threads to be quiescent.
+Saved/live model synchronization now covers supported opaque source-9 channels
+beyond gold metal/trim, including palettes affecting only hair, skin or paint.
+Existing identity/seed/parts/cache/world/faction guards and native material
+allocation/queue ownership remain unchanged. No new native hooks were added.
 
-Fault-injection lifecycle tests, Empress/shared-sword ownership regression,
-native damage, Wraith vulnerability and Fell Rider/console fixtures pass.
-Full normal/optional-rage hooks and DLL entry points pass MSVC C++20 /W4 /WX.
-Live rebuilt startup, masks and shutdown remain untested. See VALIDATION.md.
+All 60 palette masks/options, case-insensitive aliases/full records, required
+channel/source/opacity checks, list filtering/pagination and registry usage pass.
+Tint grant, saved/live and non-metal-only model fixtures pass. Normal and
+optional-rage hooks plus DLL entry points pass MSVC C++20 /W4 /WX syntax checks;
+native mask damage, Wraith vulnerability and Fell Rider console regressions pass.
+New palette rendering/per-piece support and save/reload need live testing.
+See DEBUG-CONSOLE.md, SPAWN-APPEARANCE.md and VALIDATION.md.

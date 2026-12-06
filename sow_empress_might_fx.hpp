@@ -3,8 +3,8 @@
 #include <polyhook2/Detour/x64Detour.hpp>
 #include <polyhook2/Misc.hpp>
 
-// Select private visual sequences only inside the native charge-weapon updater.
-// Eligibility, Might thresholds, weapon slots/models and instance lifetime stay native.
+// Observe eligible native charge-weapon sequences within their updater scope.
+// The mask policy may select a private visual; eligibility/slots stay native.
 namespace sow::empress_might_fx {
 using UpdateFn=void(__fastcall*)(Address);
 using Getter=Address(__fastcall*)(Address);
@@ -12,14 +12,18 @@ using RedirectFn=Address(*)(Address,Address);
 inline UpdateFn originalUpdate=nullptr;
 inline Getter originalDrawn=nullptr,originalSheathed=nullptr;
 inline RedirectFn redirect=nullptr;
+inline void(*completed)(Address,bool)=nullptr;
 inline std::unique_ptr<PLH::x64Detour> updateHook,drawnHook,sheathedHook;
 inline std::uint64_t updateTrampoline=0,drawnTrampoline=0,sheathedTrampoline=0;
 inline QueryGateway drawnGateway,sheathedGateway;
 inline std::atomic<bool> enabled{false},diagnostics{false};
 inline thread_local Address currentStats=0;
+inline thread_local bool nativeCurseSeen=false;
 inline std::atomic<unsigned> redirected{0};
 struct Scope {Address previous=currentStats;explicit Scope(Address stats){currentStats=stats;}~Scope(){currentStats=previous;}};
-inline void __fastcall Update(Address component){Scope scope(At<Address>(component,0x20).value);originalUpdate(component);}
+inline void __fastcall Update(Address component){Scope scope(At<Address>(component,0x20).value);
+    const bool previous=nativeCurseSeen;nativeCurseSeen=false;originalUpdate(component);
+    if(completed)completed(currentStats,nativeCurseSeen);nativeCurseSeen=previous;}
 inline Address Select(Address sequence){
     if(!enabled.load(std::memory_order_relaxed) || !currentStats || !redirect || !sequence)return sequence;
     const auto selected=redirect(currentStats,sequence);if(selected!=sequence && diagnostics.load(std::memory_order_relaxed))++redirected;return selected;
@@ -30,7 +34,7 @@ inline bool Remove(){
     enabled=false;
     for(auto* h:{&updateHook,&sheathedHook,&drawnHook}){if(*h){if(!(*h)->unHook())return false;h->reset();}}
     if(!sheathedGateway.Remove() || !drawnGateway.Remove())return false;
-    originalUpdate=nullptr;originalDrawn=nullptr;originalSheathed=nullptr;redirect=nullptr;return true;
+    originalUpdate=nullptr;originalDrawn=nullptr;originalSheathed=nullptr;redirect=nullptr;completed=nullptr;return true;
 }
 inline bool Install(Address base,RedirectFn policy,bool log=false){
     if(enabled || updateHook || drawnHook || sheathedHook || !base || !policy)return false;

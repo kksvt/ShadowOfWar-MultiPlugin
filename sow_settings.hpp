@@ -14,6 +14,14 @@ inline constexpr bool debugPlayerInvincibility = false; // User disabled debug p
 inline constexpr bool includeOlogs = true;
 } // namespace damage
 
+namespace hud
+{
+inline constexpr bool enableNativeDamageHud = true;
+inline constexpr float damageHudOffsetY = -60.0f; // Relative to native counter; calibrated above the level label.
+inline constexpr float damageHudTextSize = 20.0f; // Same $HydraHUD font, smaller than the hitstreak.
+inline constexpr float damageHudOffsetX = -220.0f; // Centered over level/minimap; scales with the native HUD.
+} // namespace hud
+
 namespace undead
 {
 inline constexpr bool doubleWights = true;
@@ -95,7 +103,7 @@ namespace cheat_death
 {
 inline constexpr bool enableCheatDeathTuning = true; // Use -1 for native delay/chance below.
 inline constexpr float cheatDeathDelayMinutes = 2.0f;
-inline constexpr float cheatDeathChancePercent = 100.0f;
+inline constexpr float cheatDeathChancePercent = -1.0f; // Native probability; delay/scar tuning stays enabled.
 inline constexpr bool repeatSpecialDeathScars = true;
 inline constexpr bool cheatDeathDiagnostics = true;
 inline constexpr bool fixPlagueBringerHood =
@@ -139,6 +147,7 @@ inline constexpr float empressChainSecondsPerKill = 5.0f;
 inline constexpr float empressChainMaxSeconds = 30.0f;
 inline constexpr float empressChainDamagePercent =
     -1.0f; // Per confirmed chain kill; -1 native rate (~33%), 0 disables bonus.
+inline constexpr float empressMaxDamageBonusPercent = 300.0f; // Added damage cap; -1 unlimited, 0 disables bonus.
 } // namespace masks::empress
 
 namespace masks::fell_rider
@@ -148,6 +157,7 @@ inline constexpr bool fellRiderBeastDomination =
 inline constexpr bool fellRiderBeastBonuses = true;
 inline constexpr float fellRiderNearbyDamagePercent =
     100.0f; // Overall scale of the species weights; 100 = configured values.
+inline constexpr float fellRiderMaxDamageBonusPercent = 300.0f; // Added damage cap after stacking/scale; -1 unlimited.
 inline constexpr float fellRiderBeastRangeMetres =
     100.0f; // Living-beast damage aura and nearby death rewards.
 inline constexpr float fellRiderSmallBeastDamagePercent = 5.0f; // Per ghul/spider.
@@ -167,6 +177,9 @@ inline constexpr bool fellRiderDamageDiagnostics =
 
 namespace army
 {
+inline constexpr bool enableNemesisForgeTitles = true; // Offer all shipped Forge roles to new ordinary enemy Orcs.
+inline constexpr float nemesisForgeChancePercent = 5.0f; // Total offer chance; console: forgeChance.
+inline constexpr bool preventAllyBetrayal = true; // Ordinary main-campaign followers; explicit shunning remains available.
 inline constexpr bool enableArmyLeaderCommands =
     true;                                      // Owned main-campaign Warchiefs/Overlords; ranks are retained.
 inline constexpr int missionAmbusherLimit = 6; // Ambush/Backup/Backup2 reinforcement slots, 2..20; -1 native.

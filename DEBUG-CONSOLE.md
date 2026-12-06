@@ -1,7 +1,7 @@
-# Gameplay debug console — v10.134
+# Gameplay debug console — v10.142
 
 Experimental debug tools for the inspected SoW build. Rebuild/restart and look
-for `[SoWDebug] v15 installed`. Set `enableDebugConsole=true` and
+for `[SoWDebug] v18 installed`. Set `enableDebugConsole=true` and
 `enableDebugCommands=true`. Command input is independent of
 `enableCheatDeathTuning`. hooks.cpp includes, installation and removal are wired.
 
@@ -10,7 +10,7 @@ initialize, but chance/delay use their native sentinel settings, repeat-scar
 changes are off, automatic duplicate retries are off and F10 recovery is off.
 An explicit `forceCheatDeath` command still supplies its requested session policy.
 It does not implicitly enable the configured 2-minute/100% test preset or
-automatic retries. The existing Forge title trial belongs to the console module
+automatic retries. The Forge title offer service belongs to the console module
 and remains configurable with `forgeChance`, default 5%.
 
 Click the plugin's Windows console, type a command and press Enter. Input is
@@ -236,14 +236,14 @@ was executed during preparation.
 `listTitles [filter|-] [page]` lists the loaded role-definition category.
 `listScars [filter|-] [page]` lists the loaded scar category.
 `listPersonalities [filter|-] [page]` lists Faction/Personalities. Pages start at zero
-and contain 25 matching entries. Filtering is a case-sensitive substring search.
+and contain 25 matching entries. Filtering is an ASCII case-insensitive substring search.
 The footer gives total matches. `-` means no filter. All named category records
 are listable; listing does not establish that a record is safe for creation or
 forced resurrection. Unknown identifiers are rejected rather than guessed.
 
 ## Captain creation
 
-`spawnCaptain <Role> [orc|olog] [Personality]` uses the native Captain/Captain_Olog builder,
+`spawnCaptain <Role> [orc|olog] [Personality] [tribe=<name>] [tint=<name>]` uses the native Captain/Captain_Olog builder,
 then native hierarchy assignment. It requires a loaded main-campaign region,
 validated living player and clear runtime gate. Empty unlocked Captain seats
 are preferred. If none exist, v10.84 may vacate one unspawned dead Captain's seat
@@ -400,18 +400,59 @@ eligible at that point, not guaranteed to return: native timing, later state and
 ambush gates still apply. The result is in the plugin console, not an in-game HUD
 notification; the existing optional Cheat Death file logging also receives it.
 
-## Forge title trial
+## Forced spawn tribe
 
-The module also offers `NemesisForge_Role_Destroyer` to new ordinary enemy Orc
-initialization at a default 5% trial rate, seeded from member identity. Existing
-captains, presets, followers, Ologs and unrelated role-change paths are excluded.
-The same private single-role list retains native predicates and falls back to
-normal generation on rejection. Five percent is the offer rate, not a guarantee
-that 5% of visible captains receive it. Other Forge roles are not bulk-added;
-most duplicate existing titles and need individual compatibility review.
+```text
+spawnCaptain Role_ManHunter tribe=Marauder
+spawnCaptain Role_ManHunter orc Orc_Professional1 tribe=Marauder
+listTribes
+listTribes mystic
+```
+
+The named tribe argument can appear before or after the optional body/personality.
+Names and the `tribe=` keyword ignore ASCII case. Supported aliases are Dark,
+Feral, Machine, Marauder, Mystic, Outlaw, Slaughter, Terror, Warmonger and Undead.
+Canonical records such as `tribe=TribeDef_Marauder` also work; story/tribeless
+records are refused. Duplicate tribe/body arguments are refused before creation.
+
+The first builder tribe picker `141BBEE10`, called from `141BBFA3E`, supplies the
+requested tribe during explicit spawning. Native initialization then uses it for
+role context, tribe items, armor and appearance; no late record-pointer swap or
+shared database write is used. The existing explicit title picker can drop its
+preferred-tribe restriction, allowing the requested Manhunter/Marauder combination.
+Title-locked individual items, such as Manhunter's helmet, can remain.
+The console reports requested/actual tribe and whether the picker was reached.
+This changes only the new captain, not an already existing captain.
+
+Tribe selection does not guarantee a complete outfit or recolor every locked
+role item. In particular, Marauder supplies gold trim while ordinary metal can
+remain brown/gray. See [armor and tint research](SPAWN-APPEARANCE.md) for the
+separate native equipment/color controls. An explicit tint option is available below;
+there is no outfit command.
+
+## Forge title pool
+
+All 110 shipped `NemesisForge_Role_*` records are collected from the loaded role
+category into a private list, offered at a default **5% total** rate. It is not
+5% per title. The native weighted picker retains class, personality, global
+predicates, priority, exclusions and usage penalties. Zero-base Forge Dark/Brown
+receive a private 0.1 base weight only during this offer, so they can participate.
+No GameDB record or saved usage counter is changed. These imported role records
+are distinct from their similarly named normal/scar transformations.
+
+The initial ordinary `Captain` creation path and the existing unresolved ordinary
+enemy-Orc generation path are supported. Main campaign only; explicit title
+spawns take precedence. Existing titles are not rewritten; presets, followers,
+Ologs and unrelated role-change paths are excluded. If no compatible Forge role
+is returned, generation falls back to native. A Forge offer cannot drop the
+original builder's preferred tribe restriction. Five percent is an offer rate,
+not a guarantee that 5% of visible captains receive a Forge title.
 
 `forgeChance <0..100>` changes this offer rate for the current session; zero
-disables it. This first trial is installed with the debug-console module.
+disables offers for that session; `forgeChance 100` is useful for testing future
+ordinary births. `army::enableNemesisForgeTitles` enables the pool, and
+`army::nemesisForgeChancePercent` sets the startup rate. The service is installed
+with the debug-console module. Runtime changes do not rewrite startup settings.
 
 ## Native map and validation
 
@@ -531,3 +572,86 @@ assignment and inconsistent seat metadata, plus existing grave protections.
 Real-hook and other console/recovery tests and full-source syntax checks pass.
 New in-game creation/title verification remains pending. No existing Iron-Fist
 was changed during preparation.
+
+## Forced spawn tint and palette list — v10.147
+
+```text
+spawnCaptain Role_ManHunter tribe=Marauder tint=Gold
+spawnCaptain Role_ManHunter tribe=Marauder tint=AllGold
+spawnCaptain NemesisForge_Role_Destroyer tint=Gold
+spawnCaptain Role_ManHunter tint=AllRed
+spawnCaptain Role_ManHunter tint=PurpleGold
+spawnCaptain Role_ManHunter tint=IT_AllDarkGreen_Tint
+listTints
+listTints - 1
+listTints purple
+```
+
+`Gold` applies the native gold metal/trim palette, with ordinary enemy cloth and
+leather. `AllGold` also colors leather, cloth and faction cloth gold. Omit the
+argument (or use `tint=Native`) for generated coloring. Sixty inspected native
+palettes are supported; `listTints [filter|-] [page]` prints their aliases, full
+item names, affected colors and availability, 20 per page starting at 0. Filtering
+matches alias, record and color descriptions, so `listTints silver` also finds
+mixed palettes containing silver metal. Both aliases and full item names are
+accepted by `tint=`. Keywords/values ignore ASCII case and the named
+option can appear before or after body, personality or tribe. Empty, unknown or
+duplicate tint options are refused before creation; an unavailable tint service
+also refuses that spawn before any dead seat is vacated.
+
+The native grant processes the palette and any paired `TintOverride` for only the
+explicitly spawned main-campaign captain, after verified placement and again at
+identity-checked generation completion. The native material-build hook then
+synchronizes validated explicit color channels in matching live/preview models.
+Already saved explicit tints, including earlier Gold/AllGold spawns, are discovered
+by the bounded two-second current-region scan. Natural generation gets no new
+tint grants. Armor piece, model seed, identity and faction guards remain in place.
+Colors affect compatible equipped pieces; they do not supply missing armor.
+
+The grant is followed by native inventory-to-appearance composition, then the
+presentation notification. The separate instantiated-model color array is
+synchronized during native material rebuild, through the tracked native refresh
+queue. No material handles are retained or released directly by the plugin.
+
+Console confirmation reports `nativeReturn`, optional stored palette/override
+records, inventory `channels`, native `composed`, appearance color agreement
+(`appearance`) and refresh completion. The native item routine may return zero
+while applying color-only items successfully. Missing nonequipment records alone
+also do not establish failure. Appearance color agreement is still native-state
+confirmation, not proof of rendered pixels. Ordinary save serialization includes
+colors; new palette appearance/save/reload still needs testing. Some native
+palettes contain only hair, skin, warpaint or banner colors. Names such as AllRed
+describe a native combination, not a uniform color applied to every surface.
+Tribe-named palettes change colors without changing the actual tribe or attacks.
+Only supplied color channels are synchronized; empty native clear entries do not
+force a channel clear. `tint=Native` leaves a new spawn's generation unchanged;
+it is not a command to reset the tint of an existing captain.
+Full later appearance regeneration or role changes may replace these overrides.
+AllGold's cosmetic color records are not mercenary combat traits.
+
+## Explicit duplicate-title retry — v10.142
+
+If native selection rejects an explicit spawn title, the command checks its
+temporary role-selection exclusion list. If the exact requested title appears,
+it retries a single-title selection using a private copy of that context with
+only that title removed from the exclusion list. The original context, faction
+roster, title groups, body/personality checks and native weights are unchanged.
+Natural captain generation does not use this retry. Other incompatibilities may
+still reject the requested title; the console reports the native fallback.
+There is no late title-pointer swap or global uniqueness override.
+
+## Mask damage caps — v10.143
+
+`fellRiderDamageCap <-1|off|0..10000>` and
+`empressDamageCap <-1|off|0..10000>` change the maximum plugin-added percentage.
+Both startup caps are +300%, equivalent to at most x4 from that contribution.
+`-1`/`off` removes the cap, and `0` gives no added damage. These are separate
+from `fellRiderDamage` (overall aura scale) and `empressChainDamage` (per-kill
+increment). Bare cap commands and help show the current cap without changing it.
+Mask status commands also print their respective cap. Runtime overrides are
+session-only; see [startup settings](SETTINGS.md#mask-damage-ceilings--v10143).
+
+Empress changes immediately update its owned native stat and invalidate dependent
+damage caches while preserving unrelated contributions, streak kills and expiry.
+Fell Rider clamps its shared effective bonus after stacking/scale, so preview,
+damage calculations, HUD and sword input use the same capped amount.

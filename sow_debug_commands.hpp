@@ -1,10 +1,13 @@
 #pragma once
 #include "sow_cheat_death_recovery.hpp"
+#include "sow_spawn_tint.hpp"
+#include "sow_spawn_tint_models.hpp"
 #include "sow_nemesis_generation.hpp"
 #include "sow_console_inspect.hpp"
 #include "sow_forced_return_rewards.hpp"
 #include "sow_fell_rider_rewards.hpp"
 #include "sow_empress_chain_carry.hpp"
+#include "sow_settings.hpp"
 #include <thread>
 #include <string>
 #include <sstream>
@@ -25,6 +28,7 @@ inline char LowerAscii(char ch){return ch>='A' && ch<='Z'?char(ch+('a'-'A')):ch;
 inline bool EqualAscii(std::string_view a,std::string_view b){
     if(a.size()!=b.size())return false;for(std::size_t i=0;i<a.size();++i)if(LowerAscii(a[i])!=LowerAscii(b[i]))return false;return true;}
 inline std::string FoldAscii(std::string_view value){std::string result(value);for(auto& ch:result)ch=LowerAscii(ch);return result;}
+inline bool ContainsAscii(std::string_view value,std::string_view needle){return FoldAscii(value).find(FoldAscii(needle))!=std::string::npos;}
 using Pair=Address(__fastcall*)(Address,Address);
 using One=Address(__fastcall*)(Address);
 using GenerateFn=void(__fastcall*)(Address,Address);
@@ -38,19 +42,26 @@ inline PlayerFn player=nullptr;
 inline Pair pickSingle=nullptr;inline CreateFn create=nullptr;inline PlaceFn place=nullptr;
 inline One deathEvent=nullptr;inline VacateFn vacate=nullptr;
 inline CompatibleFn classCheck=nullptr,personalityCheck=nullptr;inline bool(__fastcall* severAllowed)(Address)=nullptr;
-inline std::array<std::unique_ptr<PLH::x64Detour>,3> hooks;
-inline std::array<QueryGateway,3> gateways;inline std::array<std::uint64_t,3> trampolines{};
+inline std::array<std::unique_ptr<PLH::x64Detour>,6> hooks;
+inline std::array<QueryGateway,6> gateways;inline std::array<std::uint64_t,6> trampolines{};
 using PersonalityPickFn=Address(__fastcall*)(Address,Address,Address,Address);
 inline PersonalityPickFn originalPersonalityPick=nullptr;
 struct Policy {Address scar=0,role=0;};inline Policy forced{};
-inline std::atomic<float> forgeChancePercent{5.0f}; // Selected Forge Destroyer, not every imported duplicate.
-struct Pending {recovery::Identity id{};Address member=0,role=0;bool death=false,seenDead=false;};
+inline std::atomic<float> forgeChancePercent{settings::army::nemesisForgeChancePercent}; // Total Forge-pool offer probability.
+inline One originalTribePick=nullptr;
+inline CreateFn originalCreate=nullptr;
+using WeightFn=float(__fastcall*)(Address);
+inline WeightFn originalRoleWeight=nullptr;
+struct Pending {recovery::Identity id{};Address member=0,role=0;bool death=false,seenDead=false;spawn_tint::Kind tint=spawn_tint::Kind::Native;};
 inline std::array<Pending,32> pending{};inline ULONGLONG nextPoll=0;
 inline thread_local Address generating=0,requestedRole=0,creatingRole=0,creatingPersonality=0;
 inline thread_local bool personalityPicked=false;
+inline thread_local Address creatingTribe=0;
+inline thread_local bool tribePicked=false,naturalCreation=false,offeringForge=false;
 inline Policy GetPolicy(){std::lock_guard<std::mutex> lock(policyMutex);return forced;}
 inline Address Roles(){return At<Address>(image,0x2701D70).value;}
 inline Address Personalities(){return At<Address>(image,0x2701A88).value;}
+inline Address Tribes(){return At<Address>(image,0x2701D80).value;}
 inline Address Scars(){return At<Address>(cd::world(),0x138).value;}
 using OwnerFn=Address(*)();inline OwnerFn roleOwner=&Roles,scarOwner=&Scars,personalityOwner=&Personalities;
 using HashFn=std::uint32_t(__fastcall*)(const char*,Address,unsigned);inline HashFn hashName=nullptr;
@@ -71,6 +82,41 @@ inline Address LookupOwner(Address owner,const char* name){
 inline Address LookupRole(const char* name){return LookupOwner(roleOwner(),name);}
 inline bool AllowedPersonality(Address value){const auto record=ReadRecord(value);
     return value && record.nameComplete && personalityOwner() && At<Address>(value,0x18).value==personalityOwner();}
+inline OwnerFn tribeOwner=&Tribes;
+struct TribeName{const char* alias;const char* record;};
+inline constexpr TribeName tribeNames[]{
+    {"Dark","TribeDef_Dark"},{"Feral","TribeDef_Feral"},{"Machine","TribeDef_Machine"},
+    {"Marauder","TribeDef_Marauder"},{"Mystic","TribeDef_Sorcerous"},{"Outlaw","TribeDef_Outlaw"},
+    {"Slaughter","TribeDef_Slaughter"},{"Terror","TribeDef_Terror"},{"Warmonger","TribeDef_Warmonger"},
+    {"Undead","TribeDef_Undead"}};
+inline bool AllowedTribe(Address tribe){
+    const auto record=ReadRecord(tribe);
+    if(!tribe || !record.nameComplete || !tribeOwner() || At<Address>(tribe,0x18).value!=tribeOwner())return false;
+    for(const auto& item:tribeNames)if(record.Named(item.record))return true;return false;
+}
+inline Address LookupTribe(const std::string& name){
+    for(const auto& item:tribeNames)if(EqualAscii(name,item.alias)||EqualAscii(name,item.record))return LookupOwner(tribeOwner(),item.record);
+    return 0;
+}
+inline Address __fastcall PickTribe(Address builder,Address=0,Address caller=0){
+    if(installed && creatingRole && creatingTribe && !tribePicked && caller==image+0x1BBFA43 && AllowedTribe(creatingTribe)){
+        tribePicked=true;return creatingTribe; // Before role, equipment and armor initialization.
+    }
+    return originalTribePick(builder);
+}
+inline Address __fastcall CreateCaptain(Address world,Address builder,Address faction,Address extra){
+    struct Restore{bool old=naturalCreation;~Restore(){naturalCreation=old;}}restore;
+    naturalCreation=installed && settings::army::enableNemesisForgeTitles && !creatingRole && !extra &&
+        world==cd::world() && cd::MainCampaign() && (!faction || faction==At<Address>(world,0x1B8).value) && ReadRecord(builder).Named("Captain");
+    return originalCreate(world,builder,faction,extra);
+}
+inline bool ForgeRole(const Record& role){return role.nameComplete && std::strncmp(role.name.data(),"NemesisForge_Role_",18)==0;}
+inline float __fastcall RoleWeight(Address role){
+    const auto native=originalRoleWeight(role);
+    // Two shipped Forge roles have base zero. Give just those a small positive
+    // entry weight while offering this pool; every compatibility predicate stays native.
+    return installed && offeringForge && native==0 && ForgeRole(ReadRecord(role))?0.1f:native;
+}
 inline Address __fastcall PickPersonality(Address faction,Address ai,Address included,Address excluded){
     const auto native=originalPersonalityPick(faction,ai,included,excluded);
     // Only the first personality selection inside an explicit Captain creation.
@@ -173,10 +219,10 @@ inline char ForceRoll(Address member,Address death,char native){
     return cd::consoleChancePercent.load()!=-2.0f?native:1;
 }
 inline Address ForceScar(Address member,Address,Address native){const auto p=GetPolicy();return EligibleForced(member,p)?p.scar:native;}
-inline bool Store(Address member,Address role,bool death){
+inline bool Store(Address member,Address role,bool death,spawn_tint::Kind tint=spawn_tint::Kind::Native){
     std::lock_guard<std::mutex> lock(pendingMutex);
     const auto id=recovery::Token(member);if(!id.seed || !role)return false;
-    for(auto& item:pending)if(!item.member || recovery::Same(item.id,id)){item={id,member,role,death};return true;}return false;
+    for(auto& item:pending)if(!item.member || recovery::Same(item.id,id)){item={id,member,role,death,false,tint};return true;}return false;
 }
 inline void Marked(Address member){const auto p=GetPolicy();if(!p.scar || !EligibleForced(member,p))return;
     const auto scar=At<Address>(member,0x348),flags=At<std::uint64_t>(member,0x508);
@@ -205,6 +251,66 @@ struct SingleRoleList {
     }
     Address AddressOf()const{return reinterpret_cast<Address>(record.data());}
 };
+struct ForgeRoleList {
+    std::array<unsigned char,0x28> record{};std::array<unsigned char,16> attribute{};
+    std::vector<Address> values;
+    explicit ForgeRoleList(Address owner){
+        const auto count=At<unsigned>(owner,0x28);const auto entries=At<Address>(owner,0x38);
+        if(!owner || !count.readable || count.value>10000 || !entries.readable || !entries.value)return;
+        for(unsigned i=0;i<count.value;++i){const auto role=entries.value+Address(i)*0x28;
+            if(At<Address>(role,0x18).value==owner && ForgeRole(ReadRecord(role)))values.push_back(role);}
+        if(values.empty() || values.size()>1024){values.clear();return;}
+        record[0]=1;record[1]=1;const auto hash=hashName("Roles",0,0);
+        std::memcpy(attribute.data(),&hash,4);attribute[0xA]=10;
+        const auto size=static_cast<std::uint16_t>(values.size());std::memcpy(attribute.data()+0xC,&size,2);
+        const auto attrs=reinterpret_cast<Address>(attribute.data()),data=reinterpret_cast<Address>(values.data());
+        std::memcpy(record.data()+8,&attrs,8);std::memcpy(record.data()+0x10,&data,8);
+    }
+    ForgeRoleList(const ForgeRoleList&)=delete;ForgeRoleList& operator=(const ForgeRoleList&)=delete;
+    Address AddressOf()const{return reinterpret_cast<Address>(record.data());}
+};
+inline std::atomic<std::uint64_t> offerSequence{0};
+inline bool OfferForge(){
+    const auto chance=forgeChancePercent.load();if(!std::isfinite(chance)||chance<=0)return false;if(chance>=100)return true;
+    auto seed=(offerSequence.fetch_add(1)+1)*0x9E3779B97F4A7C15ull+GetTickCount64();
+    seed=(seed^(seed>>30))*0xBF58476D1CE4E5B9ull;seed=(seed^(seed>>27))*0x94D049BB133111EBull;seed^=seed>>31;
+    return double(seed%1000000)<double(chance)*10000;
+}
+inline Address TryForge(Address context){
+    const auto faction=At<Address>(context,0x130),type=At<Address>(context,0x148),preferred=At<Address>(context,0x150);
+    if(!faction.readable || faction.value!=At<Address>(cd::world(),0x1B8).value || !type.readable || !preferred.readable ||
+        !ReadRecord(type.value).nameComplete || std::strncmp(ReadRecord(type.value).name.data(),"Orc_",4)!=0 ||
+        At<Address>(context,0x158).value || !OfferForge())return 0;
+    ForgeRoleList list(roleOwner());if(list.values.empty())return 0;
+    struct Restore{bool old=offeringForge;~Restore(){offeringForge=old;}}restore;offeringForge=true;
+    const auto result=pickSingle(context,list.AddressOf());
+    // The single-list helper retries after dropping a preferred tribe. A Forge
+    // offer must not weaken the original builder's tribe constraint.
+    const bool tribeRetained=At<Address>(context,0x150).value==preferred.value;
+    std::memcpy(reinterpret_cast<void*>(context+0x150),&preferred.value,8);
+    if(!tribeRetained || std::find(list.values.begin(),list.values.end(),result)==list.values.end())return 0;
+    Print("Forge pool selected=%s candidates=%zu; native compatibility/weights retained",ReadRecord(result).name.data(),list.values.size());
+    return result;
+}
+inline Address RetryDuplicateTitle(Address context,Address desired,Address list){
+    const auto raw=Read<std::array<unsigned char,0x190>>(context);
+    if(!raw.readable)return 0;
+    Address begin=0,end=0;std::memcpy(&begin,raw.value.data()+0x10,8);std::memcpy(&end,raw.value.data()+0x18,8);
+    if(!begin || end<begin || (end-begin)%8 || (end-begin)/8>4096)return 0;
+    std::vector<Address> exclusions;bool removed=false;
+    for(Address at=begin;at<end;at+=8){const auto role=Read<Address>(at);if(!role.readable)return 0;
+        if(role.value==desired)removed=true;else exclusions.push_back(role.value);}
+    if(!removed)return 0;
+    // This private, borrowed context is never destroyed by native code. Only
+    // the exact requested title is removed; all compatibility/weight gates and
+    // group exclusions remain native. No faction/global role list is changed.
+    alignas(16) auto local=raw.value;
+    const auto b=reinterpret_cast<Address>(exclusions.data()),e=b+exclusions.size()*8;
+    std::memcpy(local.data()+0x10,&b,8);std::memcpy(local.data()+0x18,&e,8);
+    const auto result=pickSingle(reinterpret_cast<Address>(local.data()),list);
+    if(result==desired)Print("requested title selected after scoped duplicate-title exclusion retry: %s",ReadRecord(desired).name.data());
+    return result==desired?result:0;
+}
 inline Address __fastcall Pick(Address context,Address=0,Address caller=0){
     // Initial builder creation calls the picker directly (BBFB2E), before the
     // later F859A0 generation path can establish generating/requestedRole.
@@ -213,7 +319,12 @@ inline Address __fastcall Pick(Address context,Address=0,Address caller=0){
     if(installed && desired){SingleRoleList list(desired);
         const auto result=pickSingle(context,list.AddressOf());
         if(result==desired){if(builder)Print("builder role selected=%s",ReadRecord(desired).name.data());return result;}
+        if(const auto retry=RetryDuplicateTitle(context,desired,list.AddressOf()))return retry;
         Print("requested role rejected by native generation predicates: %s; native fallback retained",ReadRecord(desired).name.data());}
+    if(installed && !desired && settings::army::enableNemesisForgeTitles &&
+        ((naturalCreation && caller==image+0x1BBFB33) || generating)){
+        if(const auto forge=TryForge(context))return forge;
+    }
     return originalPick(context);
 }
 inline void __fastcall Generate(Address member,Address runtime){
@@ -223,10 +334,7 @@ inline void __fastcall Generate(Address member,Address runtime){
     if(installed && cd::MainMember(member) && !At<Address>(member,0x318).value && !At<Address>(member,0x190).value && Body(member,olog)){
         generating=member;requestedRole=creatingRole;
         {std::lock_guard<std::mutex> lock(pendingMutex);for(const auto& p:pending)if(!p.death && p.member==member && recovery::Same(p.id,recovery::Token(member)))requestedRole=p.role;}
-        const float trialChance=forgeChancePercent.load();
-        if(!requestedRole && !olog && trialChance>0 && !(At<std::uint64_t>(member,0x508).value&(1ull<<27))){
-            const auto seed=At<Address>(member,0x168).value;
-            if(float((seed^(seed>>32))%10000)<trialChance*100)requestedRole=LookupRole("NemesisForge_Role_Destroyer");}
+        if(!requestedRole && (olog || (At<std::uint64_t>(member,0x508).value&(1ull<<27))))generating=0;
     }
     originalGenerate(member,runtime);
     if(generating && requestedRole)Print("generated member=%p requested=%s actual=%s",reinterpret_cast<void*>(member),ReadRecord(requestedRole).name.data(),ReadRecord(At<Address>(member,0x318).value).name.data());
@@ -313,7 +421,15 @@ inline const char* ReclaimBlock(Address runtime,Seat& seat,const console_inspect
     }
     return nullptr;
 }
-inline void Spawn(Address role,bool olog,Address personality=0){
+inline void ApplySpawnTint(Address member,spawn_tint::Kind tint,const char* stage){
+    if(tint==spawn_tint::Kind::Native)return;
+    const auto r=spawn_tint::Apply(member,tint);
+    Print("spawn tint=%s stage=%s called=%u nativeReturn=%u stored=%u channels=%u composed=%u appearance=%u refreshed=%u; native state, visible appearance not confirmed",
+        spawn_tint::Name(tint),stage,unsigned(r.called),unsigned(r.accepted),unsigned(r.stored),unsigned(r.channels),unsigned(r.composed),unsigned(r.appearanceConfirmed),unsigned(r.refreshed));
+}
+inline void Spawn(Address role,bool olog,Address personality=0,Address tribe=0,spawn_tint::Kind tint=spawn_tint::Kind::Native){
+    if(!spawn_tint::Available(tint)){Print("requested tint service/records unavailable; no captain created");return;}
+    if(tribe && (!AllowedTribe(tribe) || !originalTribePick)){Print("tribe service/record unavailable; no captain created");return;}
     if(personality){
         if(!AllowedPersonality(personality) || !originalPersonalityPick || !personalityCheck){Print("personality service/record unavailable; no captain created");return;}
         alignas(16) std::array<unsigned char,0x190> context{};float weight=1;
@@ -354,17 +470,19 @@ inline void Spawn(Address role,bool olog,Address personality=0){
         if(!scan.complete || !chosen.row){Print("native removal left no verified empty unlocked seat; no captain created");return;}
         Print("vacated dead Captain seat through native routine member=%p; roster identity and death flags retained",reinterpret_cast<void*>(corpse.member));
     }
-    struct Restore {Address previous=creatingRole,personality=creatingPersonality;bool picked=personalityPicked;
-        ~Restore(){creatingRole=previous;creatingPersonality=personality;personalityPicked=picked;}} restore;
-    creatingRole=role;creatingPersonality=personality;personalityPicked=false;
+    struct Restore {Address previous=creatingRole,personality=creatingPersonality,tribe=creatingTribe;bool picked=personalityPicked,tribeWasPicked=tribePicked;
+        ~Restore(){creatingRole=previous;creatingPersonality=personality;personalityPicked=picked;creatingTribe=tribe;tribePicked=tribeWasPicked;}} restore;
+    creatingRole=role;creatingPersonality=personality;personalityPicked=false;creatingTribe=tribe;tribePicked=false;
     const auto member=create(cd::world(),builder,At<Address>(runtime,0xD8).value,0);
     if(!member){Print("native builder rejected creation; selected seat remains empty");return;}
     if(personality)Print("spawn personality requested=%s actual=%s pickerReached=%u",ReadRecord(personality).name.data(),ReadRecord(At<Address>(member,0x270).value).name.data(),unsigned(personalityPicked));
-    Store(member,role,false);
+    if(tribe)Print("spawn tribe requested=%s actual=%s pickerReached=%u",ReadRecord(tribe).name.data(),ReadRecord(At<Address>(member,0x328).value).name.data(),unsigned(tribePicked));
+    Store(member,role,false,tint);
     const auto assigned=AssignedCaptainSeat(runtime,member);bool placed=assigned.member!=0;
     if(placed)chosen=assigned;
     else {const auto fresh=ScanSeats(runtime);chosen=fresh.empty;
         if(fresh.complete && chosen.row)placed=place(runtime,member,chosen.row,static_cast<unsigned char>(chosen.seat));}
+    if(placed)ApplySpawnTint(member,tint,"placed");
     Print("spawn requested member=%p role=%s placed=%u seat=%u nativeAssigned=%u; generation confirmation follows",reinterpret_cast<void*>(member),ReadRecord(role).name.data(),unsigned(placed),chosen.seat,unsigned(assigned.member!=0));
 }
 inline bool NameToken(const std::string& value){if(value.empty() || value.size()>191)return false;
@@ -404,7 +522,7 @@ inline void CurrentChance(){
     if(chance==-1)Print("current cheatDeathChance=native (-1); source=%s; hooks=%s",overridden?"console override":"startup configuration",cd::installed?"active":"unavailable");
     else Print("current cheatDeathChance=%.2f%%; source=%s; hooks=%s",chance,overridden?"console override":"startup configuration",cd::installed?"active":"unavailable");
 }
-inline void CurrentForge(){Print("current forgeChance=%.2f%%; new ordinary enemy Orcs; native predicates retained",forgeChancePercent.load());}
+inline void CurrentForge(){Print("current forgeChance=%.2f%%; all Forge roles, new ordinary enemy Orcs; pool enabled=%u; native predicates retained",forgeChancePercent.load(),unsigned(settings::army::enableNemesisForgeTitles));}
 inline void CurrentForced(){
     const auto policy=GetPolicy();const auto scar=ReadRecord(policy.scar),role=ReadRecord(policy.role);
     Print("current forceCheatDeath=%s scar=%s role=%s; already marked returns retain their pending policy",
@@ -418,6 +536,9 @@ inline void CurrentFellDamage(){
 }
 inline void CurrentFellStacking(){Print("current fellRiderStacking=%s; bonuses=%s",fell_rider_rewards::stackDamage.load()?"on":"off",
     fell_rider_rewards::installed&&fell_rider_rewards::config.enabled?"installed":"unavailable");}
+inline void CurrentCap(const char* name,float cap){if(cap<0)Print("current %s=unlimited (-1)",name);else Print("current %s=+%.2f%% maximum added damage",name,cap);}
+inline void CurrentFellCap(){CurrentCap("fellRiderDamageCap",fell_rider_rewards::maxDamageBonusPercent.load());}
+inline void CurrentEmpressCap(){CurrentCap("empressDamageCap",empress_chain_carry::maxDamageBonusPercent.load());}
 inline void CurrentEmpress(){
     const float value=empress_chain_carry::damagePercent.load();
     if(value<0)Print("current empressChainDamage=native (-1); equipped mask's original percentage per credited kill");
@@ -443,13 +564,21 @@ inline void RunFellStacking(const Arguments& args){
     if(!EqualAscii(args[1],"on") && !EqualAscii(args[1],"off")){Usage(args[0].c_str());return;}
     if(!fell_rider_rewards::SetStackDamage(EqualAscii(args[1],"on"))){Print("Fell Rider beast bonuses unavailable; stacking unchanged");return;}CurrentFellStacking();
 }
-inline void RunFellStatus(const Arguments&){CurrentFellDamage();}
+inline void RunFellStatus(const Arguments&){CurrentFellDamage();CurrentFellCap();}
+inline void RunDamageCap(const Arguments& args,bool fell){
+    float value=-1;if(!EqualAscii(args[1],"off") && !ParseNumber(args[1],value)){Usage(args[0].c_str());return;}
+    if(value!=-1 && (value<0 || value>10000)){Usage(args[0].c_str());return;}
+    if(!(fell?fell_rider_rewards::SetDamageCap(value):empress_chain_carry::SetDamageCap(value))){Print("mask damage service unavailable; cap unchanged");return;}
+    if(fell)CurrentFellCap();else CurrentEmpressCap();
+}
+inline void RunFellCap(const Arguments& args){RunDamageCap(args,true);}
+inline void RunEmpressCap(const Arguments& args){RunDamageCap(args,false);}
 inline void RunEmpressDamage(const Arguments& args){
     float value=-1;if(!EqualAscii(args[1],"native") && !ParseNumber(args[1],value)){Usage(args[0].c_str());return;}
     if(value!=-1 && (value<0 || value>10000)){Usage(args[0].c_str());return;}
     if(!empress_chain_carry::SetDamagePercent(value)){Print("Empress chain tuning unavailable; percentage unchanged");return;}CurrentEmpress();
 }
-inline void RunEmpressStatus(const Arguments&){CurrentEmpress();}
+inline void RunEmpressStatus(const Arguments&){CurrentEmpress();CurrentEmpressCap();}
 inline void RunReveal(const Arguments& args){
     if(args.size()==2 && !EqualAscii(args[1],"all")){Usage(args[0].c_str());return;}console_inspect::Reveal(args.size()==2);
 }
@@ -466,17 +595,45 @@ inline void RunCatalog(Address owner,const Arguments& args){
 inline void RunTitles(const Arguments& args){RunCatalog(roleOwner(),args);}
 inline void RunScars(const Arguments& args){RunCatalog(scarOwner(),args);}
 inline void RunPersonalities(const Arguments& args){RunCatalog(personalityOwner(),args);}
+inline void RunTribes(const Arguments& args){
+    for(const auto& item:tribeNames)if(args.size()==1 || ContainsAscii(item.alias,args[1]) || ContainsAscii(item.record,args[1]))
+        Print("%s -> %s",item.alias,item.record);
+}
+inline void RunTints(const Arguments& args){
+    unsigned page=0;if(!ParsePage(args,2,page)){Usage(args[0].c_str());return;}
+    const auto filter=args.size()>1 && args[1]!="-"?args[1]:"";
+    unsigned matches=0,printed=0;
+    for(const auto& item:spawn_tint::catalog){
+        if(!filter.empty() && !ContainsAscii(item.alias,filter) &&
+            (!item.item || !ContainsAscii(item.item,filter)) && !ContainsAscii(item.colours,filter))continue;
+        const auto index=matches++;if(index<page*20 || printed>=20)continue;++printed;
+        Print("%s -> %s; available=%u; %s",item.alias,item.item?item.item:"<native generated colors>",
+            unsigned(spawn_tint::Available(item.kind)),item.colours);
+    }
+    Print("%u matching tints; page %u (%u displayed). listTints [filter|-] [page, starts at 0]; use spawnCaptain <Role> tint=<alias or item record>",matches,page,printed);
+}
 inline void RunSpawn(const Arguments& args){
     if(!NameToken(args[1])){Usage(args[0].c_str());return;}
     const auto role=LookupRole(args[1].c_str());if(!AllowedRole(role)){Print("unknown/unsupported captain role: %s; try listTitles <filter>",args[1].c_str());return;}
-    bool olog=DefaultOlog(role);Address personality=0;std::size_t next=2;
-    if(next<args.size() && (EqualAscii(args[next],"orc") || EqualAscii(args[next],"olog"))){olog=EqualAscii(args[next],"olog");++next;}
-    if(next<args.size()){
-        if(!NameToken(args[next])){Print("invalid personality name");return;}
-        personality=LookupOwner(personalityOwner(),args[next].c_str());
-        if(!AllowedPersonality(personality)){Print("unknown personality; try listPersonalities");return;}++next;}
-    if(next!=args.size()){Print("syntax: spawnCaptain <Role> [orc|olog] [Personality]");return;}
-    Spawn(role,olog,personality);return;
+    bool olog=DefaultOlog(role),bodySpecified=false,tintSpecified=false;Address personality=0,tribe=0;spawn_tint::Kind tint=spawn_tint::Kind::Native;
+    for(std::size_t next=2;next<args.size();++next){const auto& token=args[next];
+        if(token.size()>=5 && EqualAscii(std::string_view(token).substr(0,5),"tint=")){
+            if(tintSpecified){Print("tint specified more than once");return;}tintSpecified=true;
+            const auto value=std::string_view(token).substr(5);
+            if(!spawn_tint::Parse(value,tint)){Print("unknown tint; try listTints; omit tint= or use tint=Native for generated colors");return;}continue;
+        }
+        if(token.size()>6 && EqualAscii(std::string_view(token).substr(0,6),"tribe=")){
+            if(tribe){Print("tribe specified more than once");return;}
+            tribe=LookupTribe(token.substr(6));if(!AllowedTribe(tribe)){Print("unknown/unsupported tribe; try listTribes");return;}continue;
+        }
+        if(EqualAscii(token,"orc") || EqualAscii(token,"olog")){
+            if(bodySpecified){Print("body specified more than once");return;}bodySpecified=true;olog=EqualAscii(token,"olog");continue;
+        }
+        if(personality || !NameToken(token)){Usage(args[0].c_str());return;}
+        personality=LookupOwner(personalityOwner(),token.c_str());
+        if(!AllowedPersonality(personality)){Print("unknown personality; try listPersonalities, or tribe=<name>");return;}
+    }
+    Spawn(role,olog,personality,tribe,tint);return;
 }
 inline void RunForced(const Arguments& args){
     if(EqualAscii(args[1],"off")){
@@ -519,14 +676,18 @@ inline constexpr std::array commandTable{
     Command{"listTitles","[filter|-] [page]","list title records; pages start at 0",0,2,&RunTitles},
     Command{"listScars","[filter|-] [page]","list scar records; pages start at 0",0,2,&RunScars},
     Command{"listPersonalities","[filter|-] [page]","list personality records; pages start at 0",0,2,&RunPersonalities},
-    Command{"spawnCaptain","<Role> [orc|olog] [Personality]","create in a verified reusable army seat",1,3,&RunSpawn},
+    Command{"listTribes","[filter]","list supported spawn tribe aliases and records",0,1,&RunTribes},
+    Command{"listTints","[filter|-] [page]","list supported native tint palettes, affected colors and availability; pages start at 0",0,2,&RunTints},
+    Command{"spawnCaptain","<Role> [orc|olog] [Personality] [tribe=<name>] [tint=<name>]","create in a verified reusable army seat; use listTints for palette names",1,5,&RunSpawn},
     Command{"forceCheatDeath","<off|Scar|Role> [Role]","set future forced returns; structural checks remain",1,2,&RunForced,&CurrentForced},
     Command{"cheatDeathChance","<native|-1|0..100>","chance percent; -1/native keeps native chances",1,1,&RunChance,&CurrentChance},
-    Command{"forgeChance","<0..100>","Forge Destroyer offer chance for new ordinary enemy Orcs",1,1,&RunForge,&CurrentForge},
+    Command{"forgeChance","<0..100>","all-Forge-pool offer chance for new ordinary enemy Orcs",1,1,&RunForge,&CurrentForge},
     Command{"fellRiderDamage","<0..10000>","overall weight scale in weighted mode; 0 disables bonus",1,1,&RunFellDamage,&CurrentFellDamage},
+    Command{"fellRiderDamageCap","<-1|off|0..10000>","maximum added bonus after stacking/scale; -1/off unlimited",1,1,&RunFellCap,&CurrentFellCap},
     Command{"fellRiderStacking","<on|off>","add beast weights or use the strongest single weight",1,1,&RunFellStacking,&CurrentFellStacking},
     Command{"fellRiderStatus","","show configured and active beast damage bonus",0,0,&RunFellStatus},
     Command{"empressChainDamage","<native|-1|0..10000>","percentage per credited chain kill; 0 disables bonus",1,1,&RunEmpressDamage,&CurrentEmpress},
+    Command{"empressDamageCap","<-1|off|0..10000>","maximum accumulated added bonus; -1/off unlimited",1,1,&RunEmpressCap,&CurrentEmpressCap},
     Command{"empressChainStatus","","show chain damage and remaining duration",0,0,&RunEmpressStatus}
 };
 inline const Command* FindCommand(std::string_view name){for(const auto& item:commandTable)if(EqualAscii(name,item.name))return &item;return nullptr;}
@@ -554,6 +715,7 @@ inline bool Submit(std::string line){if(line.size()>255)return false;std::lock_g
     if(commands.size()>=16)return false;commands.push_back(std::move(line));return true;}
 inline void Tick(Address manager){
     if(!installed || At<Address>(cd::world(),0x30).value!=manager)return;
+    spawn_tint_models::Tick();
     std::string line;{std::lock_guard<std::mutex> lock(commandMutex);if(!commands.empty()){line=std::move(commands.front());commands.pop_front();}}
     if(!line.empty())Execute(line);
     const auto now=GetTickCount64();if(now<nextPoll || !cd::MainCampaign())return;nextPoll=now+500;
@@ -568,6 +730,7 @@ inline void Tick(Address manager){
             else Print("return title rejected by class/personality compatibility");item={};
         }else if(At<Address>(member,0x318).value && AssignedCaptainSeat(Runtime(),member).member){
             const auto actual=At<Address>(member,0x318).value;
+            ApplySpawnTint(member,item.tint,"generation-complete");
             Print("%s requested=%s actual=%s",actual==item.role?"spawn complete":"spawn finished with native fallback",ReadRecord(item.role).name.data(),ReadRecord(actual).name.data());item={};}
         if(!item.member){std::lock_guard<std::mutex> lock(pendingMutex);if(recovery::Same(pending[i].id,originalId))pending[i]={};}}
 }
@@ -589,7 +752,10 @@ inline bool Remove(){
     recovery::debugTick=nullptr;cd::debugRoll=nullptr;cd::debugScar=nullptr;cd::debugMarked=nullptr;console_inspect::Remove();
     bool ok=returns::Remove();for(auto& h:hooks)if(h){if(!h->unHook()){ok=false;continue;}h.reset();}
     if(!ok)return false;for(auto& g:gateways)ok=g.Remove()&&ok;
-    if(ok){installed=false;vacate=nullptr;originalPersonalityPick=nullptr;creatingPersonality=0;personalityPicked=false;cd::consoleChancePercent.store(-2.0f);if(changedMode)SetConsoleMode(input,savedMode);changedMode=false;pending={};
+    if(ok)ok=spawn_tint_models::Remove();
+    if(ok){spawn_tint::Remove();installed=false;vacate=nullptr;originalPersonalityPick=nullptr;originalTribePick=nullptr;originalCreate=nullptr;originalRoleWeight=nullptr;
+        creatingPersonality=creatingTribe=0;personalityPicked=tribePicked=naturalCreation=offeringForge=false;
+        cd::consoleChancePercent.store(-2.0f);if(changedMode)SetConsoleMode(input,savedMode);changedMode=false;pending={};
         {std::lock_guard<std::mutex> lock(commandMutex);commands.clear();}{std::lock_guard<std::mutex> lock(policyMutex);forced={};}}
     return ok;
 }
@@ -640,14 +806,24 @@ inline bool Install(){
         Print("install refused: native signature mismatch RVA=0x%llX readable=%u",static_cast<unsigned long long>(s.rva),unsigned(b.readable));return false;}}
     constexpr std::array<unsigned char,12> personalitySignature{0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89};
     if(Read<std::array<unsigned char,12>>(image+0x1BDA7AC).value!=personalitySignature){Print("personality picker signature mismatch");return false;}
+    constexpr Signature additions[]{
+        {0x1BBEE10,{0x48,0x83,0xec,0x38,0x4c,0x8b,0x81,0xc8,0,0,0,0x45}},
+        {0x1BD8CEC,{0x48,0x83,0xec,0x28,0x4c,0x8b,0xd1,0xe8,0x9c,0x12,0,0}}};
+    for(const auto& sig:additions)if(Read<std::array<unsigned char,12>>(image+sig.rva).value!=sig.bytes){Print("tribe/Forge service signature mismatch");return false;}
     const auto removal=ResolveVacate();
     if(!removal){Print("install refused: seat-removal signature or owned preservation-hook state mismatch");return false;}
-    if(!gateways[0].Create(reinterpret_cast<Address>(&Generate)) || !gateways[1].Create(reinterpret_cast<Address>(&Pick),false,true) || !gateways[2].Create(reinterpret_cast<Address>(&PickPersonality))){Remove();return false;}
-    for(unsigned i=0;i<3;++i){const Address rva=i==2?0x1BDA7AC:(i?0x1BD7934:0xF859A0);
-        hooks[i]=std::make_unique<PLH::x64Detour>(image+rva,gateways[i].entry,&trampolines[i]);
+    constexpr Address rvas[]{0xF859A0,0x1BD7934,0x1BDA7AC,0x1BBEE10,0x1B5B824,0x1BD8CEC};
+    const Address callbacks[]{reinterpret_cast<Address>(&Generate),reinterpret_cast<Address>(&Pick),reinterpret_cast<Address>(&PickPersonality),
+        reinterpret_cast<Address>(&PickTribe),reinterpret_cast<Address>(&CreateCaptain),reinterpret_cast<Address>(&RoleWeight)};
+    for(unsigned i=0;i<hooks.size();++i){
+        if(!gateways[i].Create(callbacks[i],i==5,i==1||i==3)){Remove();return false;}
+        hooks[i]=std::make_unique<PLH::x64Detour>(image+rvas[i],gateways[i].entry,&trampolines[i]);
         if(!hooks[i]->hook()){hooks[i].reset();Remove();return false;}}
     originalGenerate=PLH::FnCast(trampolines[0],static_cast<GenerateFn>(nullptr));originalPick=PLH::FnCast(trampolines[1],static_cast<One>(nullptr));
     originalPersonalityPick=PLH::FnCast(trampolines[2],static_cast<PersonalityPickFn>(nullptr));
+    originalTribePick=PLH::FnCast(trampolines[3],static_cast<One>(nullptr));
+    originalCreate=PLH::FnCast(trampolines[4],static_cast<CreateFn>(nullptr));
+    originalRoleWeight=PLH::FnCast(trampolines[5],static_cast<WeightFn>(nullptr));
     vacate=removal;
     pickSingle=reinterpret_cast<Pair>(image+0x1BD7B00);create=reinterpret_cast<CreateFn>(image+0x1B5B824);place=reinterpret_cast<PlaceFn>(image+0x61E13C);
     classCheck=reinterpret_cast<CompatibleFn>(image+0x1BDB4F0);personalityCheck=reinterpret_cast<CompatibleFn>(image+0x1BDB5E4);
@@ -663,8 +839,10 @@ inline bool Install(){
     if(!SetConsoleMode(input,savedMode&~(ENABLE_LINE_INPUT|ENABLE_ECHO_INPUT))){Remove();return false;}changedMode=true;
     cd::debugRoll=&ForceRoll;cd::debugScar=&ForceScar;cd::debugMarked=&Marked;recovery::debugTick=&Tick;
     if(!returns::Install(image))Print("native special-return reward service unavailable: signature/hook check failed; ordinary console commands remain available");
+    if(!spawn_tint::Initialize(image))Print("spawn tint unavailable: native signature mismatch; other commands retained");
+    else if(!spawn_tint_models::Install(image))Print("spawn tint model synchronization unavailable: native signature/hook check failed");
     stopping.store(false);installed=true;
     try{reader=std::thread(&InputLoop);}catch(...){Remove();return false;}
-    Print("v15 installed; case-insensitive command registry; help [command]; bare tuning commands show current values; commands run on game thread; Forge Destroyer trial=%.1f%%",forgeChancePercent.load());return true;
+    Print("v20 installed; 60 native tint palettes / listTints; saved/live tint synchronization; all Forge roles offered at %.1f%%; type help; commands run on game thread",forgeChancePercent.load());return true;
 }
 } // namespace sow::debug_commands

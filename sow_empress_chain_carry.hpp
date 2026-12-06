@@ -5,9 +5,11 @@
 
 namespace sow::empress_chain_carry {
 namespace masks=mask_buffs;namespace attacks=mask_attack_rewards;
-struct Config {bool enabled=true;float secondsPerKill=5,maxSeconds=30,damagePercent=-1;bool glow=false;float glowFill=0.85f;bool swordGlow=false;};
+struct Config {bool enabled=true;float secondsPerKill=5,maxSeconds=30,damagePercent=-1;bool glow=false;float glowFill=0.85f;bool swordGlow=false;float maxDamageBonusPercent=-1;};
 inline Config config{};inline bool installed=false,diagnostics=false,shared=false;
 inline std::atomic<float> damagePercent{-1};
+inline std::atomic<float> maxDamageBonusPercent{-1};
+inline float LimitBonus(float fraction){const float cap=maxDamageBonusPercent.load();return cap<0?fraction:(std::min)(fraction,cap/100);}
 using FloatFn=wraith_burn_vulnerability::FloatFn;
 inline FloatFn readFloat=nullptr;inline ring_might::AddVariableFn addVariable=nullptr;
 using PredicateFn=bool(__fastcall*)(Address,Address,Address);
@@ -75,7 +77,7 @@ inline bool Same(const masks::Grant& a,const masks::Grant& b,unsigned handle){co
 inline bool LiveState(){return state.wearer.instance && masks::Live(state.wearer) && Same(state.wearer,state.wearer,state.handle);}
 inline void Add(Address record,float delta){if(!delta)return;const bool prior=changing;changing=true;
     addVariable(state.wearer.variables,record,delta);changing=prior;}
-inline void SetContribution(float amount){if(!std::isfinite(amount))return;const float delta=amount-state.applied;
+inline void SetContribution(float amount){if(!std::isfinite(amount))return;amount=LimitBonus(amount);const float delta=amount-state.applied;
     state.applied=amount;enabledVariables=amount>0?state.wearer.variables:0;Add(state.records.allDamage,delta);
     empress_damage_fx::Sync(state.wearer.stats,state.wearer.actor,amount>0);
     empress_sword_fx::SyncBonus(state.wearer.stats,state.wearer.actor,config.swordGlow?amount*100:0);}
@@ -113,6 +115,12 @@ inline void Update(Address stats){if(previousUpdate)previousUpdate(stats);Servic
 inline bool SetDamagePercent(float percent){
     if(!installed || !config.enabled || !std::isfinite(percent) || (percent!=-1 && (percent<0 || percent>10000)))return false;
     std::lock_guard<std::recursive_mutex> lock(stateMutex);damagePercent=percent;
+    if(state.until && LiveState()){if(clock()>=state.until)ClearBonus("expired; bonus removed");else SetContribution(Rate()*state.bonusKills);}
+    return true;
+}
+inline bool SetDamageCap(float percent){
+    if(!installed || !config.enabled || !std::isfinite(percent) || (percent!=-1 && (percent<0 || percent>10000)))return false;
+    std::lock_guard<std::recursive_mutex> lock(stateMutex);maxDamageBonusPercent=percent;
     if(state.until && LiveState()){if(clock()>=state.until)ClearBonus("expired; bonus removed");else SetContribution(Rate()*state.bonusKills);}
     return true;
 }
@@ -212,14 +220,15 @@ inline bool Remove(){
     empress_damage_fx::Remove();
     if(ownsSwordService){if(!empress_sword_fx::Remove())return false;ownsSwordService=false;}
     installed=false;shared=false;previousBefore=nullptr;previousAfter=nullptr;previousUpdate=nullptr;previousEvent=nullptr;originalEvent=nullptr;
-    readFloat=nullptr;addVariable=nullptr;categories=nullptr;categoryValue=nullptr;done=nullptr;originalPredicate=nullptr;previousFormula=nullptr;formulaOwner=FormulaOwner::None;damagePercent=-1;return true;
+    readFloat=nullptr;addVariable=nullptr;categories=nullptr;categoryValue=nullptr;done=nullptr;originalPredicate=nullptr;previousFormula=nullptr;formulaOwner=FormulaOwner::None;damagePercent=-1;maxDamageBonusPercent=-1;return true;
 }
 inline bool Install(Address base,Config requested={},bool log=false){
     if(installed || hook || predicateHook)return false;
     if(!std::isfinite(requested.secondsPerKill) || requested.secondsPerKill<=0 || requested.secondsPerKill>60 ||
         !std::isfinite(requested.maxSeconds) || requested.maxSeconds<=0 || requested.maxSeconds>600 ||
         !std::isfinite(requested.damagePercent) || (requested.damagePercent!=-1 && (requested.damagePercent<0 || requested.damagePercent>10000)))return false;
-    config=requested;diagnostics=log;if(!config.enabled)return true;
+    if(!std::isfinite(requested.maxDamageBonusPercent) || (requested.maxDamageBonusPercent!=-1 && (requested.maxDamageBonusPercent<0 || requested.maxDamageBonusPercent>10000)))return false;
+    config=requested;maxDamageBonusPercent=config.maxDamageBonusPercent;diagnostics=log;if(!config.enabled)return true;
     if(!grunt_command::updateHook || !ring_might::applyHook)return false;
     constexpr std::array<unsigned char,12> floats{0x48,0x83,0xec,0x28,0x4c,0x8b,0xc2,0x4c,0x8b,0xc9,0x48,0x85};
     constexpr std::array<unsigned char,12> adds{0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48};

@@ -10,6 +10,7 @@ See [SETTINGS.md](SETTINGS.md) for category namespaces and the hook lifecycle ta
 | Feature | Current behavior |
 | --- | --- |
 | Damage | 16x finite positive Orc/Olog grunt damage to captain candidates; 16x wight damage to identified non-player targets |
+| Native damage HUD (prototype) | Active Fell Rider/Empress plugin bonus centered above the level label in the native font; two rows grow upward, with horizontal/vertical/size settings. [Details and first test](DAMAGE-HUD.md). |
 | Mask of the High King | Six/twelve wights at one/two Might bars alongside Raise Dead; configurable old-wight cleanup |
 | Isildur's Ring | 4x enhanced resurrection limits including mask casts; ally-hit Might proc configured to +4 |
 | Blackened Servant Armor / Urfael | Equipped resurrection-chance contribution raised to 100%, retaining native eligibility |
@@ -23,14 +24,15 @@ See [SETTINGS.md](SETTINGS.md) for category namespaces and the hook lifecycle ta
 | Fell Rider | Non-damaging Elven Light beast domination, allied-beast death Wrath and spider/ghul summons. Additive species-weighted damage within 100m; v10.132 red blade/black-red smoke, scaled brightness and native unbroken caragor/graug/drake clauses. Diagnostics off. See [Fell Rider](FELL-RIDER.md). |
 | Empress / General mask buffs | Free chains, General curse rewards, Empress Brutalize-kill slow motion, execution Elf-shot and timed native chain damage. V10.132 Empress uses a blue blade/purple smoke with Might coexistence; optional green outline retained. Diagnostics off. See [mask attack rewards](MASK-ATTACK-REWARDS.md). Unreliable Empress chain traps remain disabled. |
 | Army orders (experimental) | User-confirmed Warchief/Overlord orders and expanded reinforcements; configurable additional slots, default six; expanded mission save/reload remains unverified |
+| Ally loyalty (experimental) | `army::preventAllyBetrayal=true` blocks ordinary campaign betrayal encounters and combat defection; hostile follower Cheat Death uses the native loyal encounter. Explicit shunning and preset/story characters retain native handling. [Scope and tests](ALLY-LOYALTY.md). |
 | Nemesis mission diagnostic | Optional lifecycle observation and transition-only generation gate/activity summaries; background-written file readable during play; cancellation cause still under investigation |
 | Automatic Nemesis missions (experimental) | Ordinary target five, budget two; user-confirmed generation; maintenance-driven attempts every 15s, native empty cooldown-table repair; v10.75 adds scoped absent-position cleanup protection, awaiting travel test |
-| Cheating Death (experimental) | Configured chance covers selected eligible entries; repeat scars; request timer; ordinary/transformation retry and optional F10 recovery. Enabled in the current user configuration. |
+| Cheating Death (experimental) | Native chance by default (`-1`); two-minute request delay and repeat scars remain enabled; ordinary/transformation retry and optional F10 recovery. Console chance overrides remain available. |
 | Plague-Bringer hood | Protect an equipped native Blight hood from the poison scar's higher-priority empty helmet; user-confirmed working |
 | Stormbringer additions | Future native transformations gain cursed skin and Raise Dead/self-resurrection; preserve title and arm; gameplay test pending |
 | Higher-level recruitment | Talion can recruit otherwise eligible higher-level Orc/Olog captains; configurable displayed follower cap, default 85, bounded by native character maximum. See [recruitment](RECRUITMENT.md). |
 | Captain trait growth (experimental) | Native rolls through level 85; restores entirely missing progression metadata for eligible existing garrison followers on their next level change. See [trait growth](TRAIT-GROWTH.md). |
-| Debug captain console (experimental) | Independent commands: full captain intel, native ambush/return queue inspection, role/scar/personality listings, runtime Cheat Death chance, optional spawn personality, empty-seat creation with protected native dead-seat reuse, forced returns with 31 mapped native special-title rewards and scoped requested-title duplication/priority exceptions, and 5% Forge Destroyer offer trial; reward gameplay test pending |
+| Debug captain console (experimental) | Full captain intel, native ambush/return queues, role/scar/personality/tribe listings, runtime CD chance, optional spawn personality and `tribe=<name>`, protected native dead-seat reuse and forced returns. All 110 shipped Forge roles are offered through native compatibility/weighting at a configurable 5% total offer chance. [Console details](DEBUG-CONSOLE.md). |
 | Defender repair | Automatic imported-roster normalization, trait/effect cleanup, outgoing-damage suppression, optional Awe/mortal vulnerabilities |
 | Support export | Automatic imported-roster JSONL snapshots and additional F8 captures |
 

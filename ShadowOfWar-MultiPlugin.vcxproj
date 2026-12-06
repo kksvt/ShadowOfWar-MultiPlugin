@@ -176,6 +176,7 @@
     </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="sow_ally_loyalty.hpp" />
     <ClInclude Include="sow_army_orders.hpp" />
     <ClInclude Include="sow_cheat_death.hpp" />
     <ClInclude Include="sow_cheat_death_recovery.hpp" />
@@ -192,6 +193,7 @@
     <ClInclude Include="sow_command_target_priority.hpp" />
     <ClInclude Include="sow_console.hpp" />
     <ClInclude Include="sow_console_inspect.hpp" />
+    <ClInclude Include="sow_damage_hud.hpp" />
     <ClInclude Include="sow_damage_overlay.hpp" />
     <ClInclude Include="sow_damage_overlay_catalog.hpp" />
     <ClInclude Include="sow_debug_commands.hpp" />
@@ -221,6 +223,7 @@
     <ClInclude Include="sow_entities.hpp" />
     <ClInclude Include="sow_fell_rider.hpp" />
     <ClInclude Include="sow_fell_rider_domination.hpp" />
+    <ClInclude Include="sow_fell_rider_kill_prediction.hpp" />
     <ClInclude Include="sow_fell_rider_rewards.hpp" />
     <ClInclude Include="sow_forced_return_rewards.hpp" />
     <ClInclude Include="sow_gear_resurrection.hpp" />
@@ -245,6 +248,9 @@
     <ClInclude Include="sow_ring_boost.hpp" />
     <ClInclude Include="sow_ring_might.hpp" />
     <ClInclude Include="sow_settings.hpp" />
+    <ClInclude Include="sow_spawn_tint.hpp" />
+    <ClInclude Include="sow_spawn_tint_catalog.hpp" />
+    <ClInclude Include="sow_spawn_tint_models.hpp" />
     <ClInclude Include="sow_stormbringer_necromancy.hpp" />
     <ClInclude Include="sow_summon_probe.hpp" />
     <ClInclude Include="sow_text_overlay.hpp" />

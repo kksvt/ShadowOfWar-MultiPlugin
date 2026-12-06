@@ -75,12 +75,13 @@ Settings in sow_settings.hpp, followed by an x64 rebuild and game restart:
 ```cpp
 constexpr bool enableCheatDeathTuning = true;
 constexpr float cheatDeathDelayMinutes = 2.0f;
-constexpr float cheatDeathChancePercent = 100.0f;
+constexpr float cheatDeathChancePercent = -1.0f;
 constexpr bool repeatSpecialDeathScars = true;
 constexpr bool cheatDeathDiagnostics = true;
 ```
 
-This is the requested first-test preset. Delay accepts -1 for native timing or
+Current defaults retain the two-minute request delay and repeat scars, with
+native chance restored. Delay accepts -1 for native timing or
 0..1440 minutes. Chance accepts -1 for the native selected probability or 0..100
 percent. Non-finite and other out-of-range configurations refuse installation.
 Zero delay means the earliest eligible queue attempt. Setting the general switch

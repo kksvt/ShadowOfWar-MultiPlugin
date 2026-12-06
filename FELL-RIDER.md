@@ -1,4 +1,43 @@
-# Fell Rider beast bonuses — v10.133
+# Fell Rider beast bonuses — v10.136
+
+## Execution animation prediction
+
+The Fell Rider hit multiplier remains in the damage calculator. Native attack
+selection also has a separate `PredicateDamageFormulaWillKill` evaluator at
+`140ED78B0`: it calls `14064F24C` directly and compares target health minus that
+formula result with zero, then compares this outcome with `RequiredValue`.
+It does not call `G_CalculateDamage`, so it previously omitted the beast bonus.
+
+The reported `PC_Bip_Standing_InstaKill_Lvl2_F_Countered` attack explicitly uses
+`DmgForm_Plyr_A_Execution_Lvl2_KillCheck_False`, a nonfatal presentation event and
+a target-health minimum of 10. Its prediction could succeed while the boosted
+hit subsequently killed the captain. A paused read confirmed that the reported
+target still resolved to its actor and had zero health. This is separate from
+the other preview callers of `G_CalculateDamage`.
+
+[sow_fell_rider_kill_prediction.hpp](sow_fell_rider_kill_prediction.hpp) now scales
+the formula result only at that predicate's verified return address `140ED7915`.
+It reuses the actual damage multiplier and its equipment, source, beast, range,
+configuration and finite-value checks. The native true/false predicate decision,
+immunities, other animation requirements and actual hit remain native. Other
+callers of the formula evaluator are unchanged. This adds no second multiplier
+to the hit and does not change shared database records or target health.
+
+The lifecycle table installs this bridge after Fell Rider rewards and removes
+it before that provider. Both entry and caller signatures must match; an install
+failure appears as `[Hooks] Fell Rider kill prediction: install failed`.
+With `fellRiderDamageDiagnostics` enabled, startup reports `kill-prediction bridge
+installed` and prediction lines end with `phase=kill-prediction`; hit-calculator
+lines use `phase=damage-calculation`. These are calculations, not measured health
+loss. A bonus can still change if beasts enter/leave range or die between the
+prediction and the actual hit.
+
+Retest ordinary one- and two-bar lethal executions and chained executions while
+the aura is active, then a clearly nonlethal execution. The offline fixture
+exercises a real detour/trampoline and the exact native call-site return address,
+including corrected lethal/nonlethal comparisons, native other callers, runtime
+tuning, NPC/equipment/range exclusions, invalid results, signature refusal and
+removal. It does not simulate the game's animation engine.
 
 While the regular Mask of the Fell Rider is equipped, beasts reached by player
 Elven Light are sent through the native SetBrand action instead of that tick's
@@ -28,9 +67,9 @@ overall scale is 100%, meaning the listed values apply unchanged.
 uniform per-beast bonus in this configuration.
 
 Use all files in the current package, rebuild x64 C++20 and restart.
-The established mask buffs are complete; the weighted aura, scalable sword FX
-and unbroken-mount extension need gameplay testing. Routine diagnostics
-are disabled; explicit console tuning/status replies and failure warnings remain.
+The weighted aura and mask bonuses have been confirmed in game. The execution
+prediction fix below still needs an in-game retest. Routine feature diagnostics
+are disabled; dedicated Fell Rider damage diagnostics remain enabled.
 Re-equip the mask after loading
 so its affix application is observed. The original elemental-graug summon bonus
 remains. The Empress chain-trap trial remains disabled, matching the user's

@@ -1,5 +1,158 @@
 # Validation and remaining limits
 
+## Sword threshold levels and Might coexistence — v10.144
+
+Sword fixtures verify faint under-50% strength, intermediate 50/75% levels and
+strong 100%/200%/300% levels; inactive zero, same-level retention, 500ms bounded
+owned-controller refresh, coalescing and cleanup. Material fixtures verify
+green blade parameters with an independent colored trail while native Might
+is observed. Might fixtures verify unchanged canonical drawn/sheathed requests,
+nested/other-actor scope isolation, stale-player refusal, missing bindings,
+eligibility transitions and clearing after native updates with no getter calls.
+
+Existing trail ownership/release, mask/native damage, Wraith vulnerability and
+damage-cap console regressions pass. Normal and optional-rage hooks plus DLL
+entry points pass MSVC C++20 /W4 /WX. All 111 startup settings and central damage
+routines are unchanged. No project/game deployment was performed. Live visual
+checks remain: compare 30/50/75/100% bonus, gain/spend Might, swing sword/glaive,
+switch masks, expire bonuses and check drawn/sheathed states.
+
+
+## Mask damage caps / sword intensity verification — v10.143
+
+Both startup caps default to +300%; -1 means unlimited. Empress native-stat tests
+verify bounded owned contribution, preservation of a native +25% addition,
+dependent-cache invalidation, immediate zero/unlimited/runtime changes, unchanged
+kill count/expiry and malformed value rejection. Fell Rider tests verify uniform
+and weighted cap application before final damage, zero/unlimited and unchanged
+healing. Console tests verify case-insensitive options, current-value help,
+unavailable-service refusal and finite bounds.
+
+Existing native HUD, sword, console/mask/damage and Wraith fixtures pass. Full
+normal/optional-rage hooks and DLL entry points pass MSVC C++20 /W4 /WX. The 109
+previous startup settings remain unchanged; two new cap settings bring the count
+to 111. Existing central damage hook routines are unchanged. No game/project
+deployment or live visual test was performed.
+
+Sword source review verifies logarithmic selected strength but confirms that
+existing trail draws retain their creation-time RGB. Native bindings append
+different parameter-block identities; dynamic rebinding/retained handles are
+not introduced. The visual is not a calibrated damage meter. See the
+[intensity verification](MASK-SWORD-CRASH.md#intensity-verification--v10143).
+
+
+## Tint propagation and explicit duplicate titles — v10.142
+
+Read-only live inspection found gold inventory colors but zero corresponding
+appearance colors on the two reported spawns. IDA traced the missing native
+inventory-to-appearance composition. The revised tint fixture distinguishes
+inventory success from appearance propagation, checks the two native compose
+arguments and detects an intentionally omitted copy. Identity/death/reentry,
+invalid arguments, scoped finalization and cleanup tests still pass.
+
+The explicit-title retry fixture checks removal of only the requested title
+from a private exclusion list, unchanged original lists/context, preservation
+of other native compatibility rejection and no natural-generation override.
+Console/tribe-Forge/mask/native damage/Wraith regressions pass. Normal and
+optional-rage hooks plus DLL entry points pass MSVC C++20 /W4 /WX. All 109 startup
+defaults and existing damage routines remain unchanged. Live rebuilt Gold/
+AllGold visuals, duplicate-title selection and save/reload remain untested.
+
+
+## Spawn tint — v10.141
+
+Mock fixtures pass for native grant arguments, palette/pair/channel confirmation,
+refused/partial grants, dead member exclusion, identity changes, reentry,
+invalid/duplicate/empty/unavailable tint rejection before spawn, case-insensitive
+options, spawn-only completion and cleanup. Existing console and tribe/Forge
+fixtures pass. Full normal and optional-rage hooks and DLL entry points compile
+under MSVC C++20 /W4 /WX. Native damage, Wraith vulnerability and Fell Rider
+fixtures pass. All 109 startup defaults and the existing damage routines remain
+unchanged. No project/game deployment has been performed.
+
+Live test needed: spawn with Gold/AllGold, inspect compatible armor, leave/reopen
+the card, then save/reload. Native-state logging cannot prove visible tint.
+Later complete appearance regeneration may replace overrides. Tint does not
+address missing armor pieces.
+
+
+## Smaller HUD font / appearance investigation — v10.140
+
+The font default is reduced from 22 to 20, retaining the user-confirmed placement.
+The native HUD mock fixture passes, including centered text and upward spacing.
+Appearance research distinguishes tribe outfits, locked role items and metal vs
+trim tint channels, and identifies native Gold/AllGold tint items. No appearance
+behavior changes are included. The reported missing chest still needs a matching
+member inventory/trace; see [research](SPAWN-APPEARANCE.md).
+
+## HUD relocation / spawn tribes / all Forge titles — v10.139
+
+HUD mock checks cover centered text, scale-aware X/Y offsets and upward growth
+of simultaneous bonuses. Placement is calibrated against the user's screenshot;
+actual placement across resolutions remains a live test.
+
+Tribe/Forge fixtures cover case-insensitive argument ordering, invalid/duplicate
+arguments, first builder-only tribe selection, requested/actual state, scope
+restoration, owned-category Forge lists, native selection rejection/fallback,
+preserved preferred tribes, initial creation/Orc scope, zero-only weight floors,
+and real float/four-register gateway returns. Native schema/IDA inspection found
+110 Forge role records, two with zero base weight; Marauder uses Regal_Base_Outfit.
+The full normal/optional-rage hooks, DLL entry points and existing mask, damage,
+Wraith and console regression checks pass MSVC C++20 `/W4 /WX`.
+
+No live creation, armor inspection or natural Forge birth has been performed
+with this build. Native compatibility can still reject an offer. Check the
+requested/actual tribe line and inspect the resulting new captain's card.
+
+## Native CD chance / ally loyalty / Showdown research — v10.138
+
+The startup death-return chance is now native (`-1`); two-minute delay and
+repeat-scar tuning remain enabled. The new independent ally-loyalty service is
+enabled by `army::preventAllyBetrayal`. Offline policy/gateway fixtures and full
+normal/optional-rage C++20 `/W4 /WX` checks pass; live betrayal/loyal return/shun
+tests remain pending. See [scope](ALLY-LOYALTY.md).
+
+Static Showdown research found both saved cleanup blocker items and disabled
+replay, plus scripted hierarchy-entry pickers with living-captain killing
+fallbacks. No Showdown behavior changes are included. See [research and proposed
+implementation](TRIBAL-SHOWDOWNS.md).
+
+## Native damage HUD — v10.137
+
+IDA confirms the main-thread UI movie advance/capture entry `1402A9228`, Combo
+widget and native node/handle API. The served HUD movie exports `SPH-ComboCount`
+and its counter's font is `$HydraHUD`. The new service creates one owned copy
+with private text fields; it does not change the existing hitstreak or damage.
+
+The UI mock fixture covers stationary native-handle storage, children-before-
+parent release, owned-only mutation, text/formatting, scale/offset, active rows,
+visibility, unchanged-text suppression, failed partial construction, reentrancy,
+HUD replacement/disappearance, removal and invalid settings/signatures. A real
+generated gateway preserves the UI advance's full-width return. Normal and
+optional-rage full hooks and DLL entry points pass MSVC C++20 /W4 /WX; existing
+Empress/native damage, Wraith vulnerability and Fell Rider/console fixtures pass.
+All 102 previous startup defaults are unchanged; three HUD defaults were added.
+GFx drawing, menu transitions, reloads and final placement remain live tests.
+
+## Fell Rider execution prediction — v10.136
+
+IDA confirms that the damage-formula kill predicate (`140ED78B0`) calls
+`14064F24C` directly at `140ED7910`, bypassing the mod's damage-calculator hook.
+The reported nonfatal execution's database predicate uses that path. A read-only
+snapshot of its still-valid actor/stats pair found health zero. No live memory
+writes or game function calls were performed.
+
+The new fixture installs the actual gateway/detour against a synthetic native
+entry and executes the verified call-site return address. It covers changing a
+nonfatal decision to lethal, false/true comparison semantics, single native
+evaluation, unchanged unrelated callers, NPC and unequipped sources, no nearby
+beast, runtime tuning/disabled state, negative/zero/NaN/infinite/overflow results,
+signature refusal and hook removal. Weighted Rider, native Empress damage,
+shared Wraith vulnerability and Fell Rider/console fixtures pass. Full normal
+and optional-rage hooks plus DLL entry points compile with MSVC C++20 /W4 /WX.
+Settings and actual-hit scaling are unchanged. Live animation validation after
+rebuilding remains pending.
+
 ## Console command registry — v10.134
 
 One constexpr command array now supplies handlers, usage, descriptions, argument
@@ -565,3 +718,57 @@ shared Wraith vulnerability and Fell Rider/console fixtures pass, including
 Empress removal leaving a centrally owned sword FX service alive.
 Gameplay defaults and native hook addresses are unchanged. Rebuilt in-game startup,
 mask effects and explicit shutdown remain runtime checks; no game deployment was made.
+
+## v10.145 — Mask blade priority and AllGold investigation
+
+Sword fixtures pass for canonical green Might at exactly +50%, private mask
+drawn/sheathed aliases above +50%, both mask palette values and return below the
+threshold. Private trail/material ownership tests pass. Full normal and optional
+rage hooks and DLL entry points compile with MSVC C++20 /W4 /WX; existing mask
+damage, Wraith vulnerability and Fell Rider console regressions pass.
+
+All 111 startup defaults and the +300% mask caps are preserved. No damage
+calculation change or game/project deployment is included. Actual sword color
+transitions need a rebuilt live test.
+
+AllGold remains a known visual failure on the user's Dark Manhunter card despite
+matching gold inventory/appearance channels and tint-capable pieces. The final
+card material binding is unresolved; no gold fix is claimed. See
+[the live findings](SPAWN-APPEARANCE.md#remaining-allgold-rendering-failure--2026-12-06).
+
+## v10.146 — Explicit captain tint synchronization
+
+Read-only inspection found Grom's instantiated model had gray/brown color words
+while inventory and saved appearance contained gold, with identical armor pieces.
+The new fixture reproduces that divergence, discovers an existing saved tint
+without another spawn, queues its native refresh and verifies channel-only
+synchronization before the original material build. Matching preview copies are
+covered, as are equal-color/no-refresh behavior, exact source-byte parsing,
+malformed alpha, changed identity/seed/parts/cache/faction, duplicate-seed refusal,
+dead exclusion, disabled policy, signature refusal and cleanup.
+
+Existing tint grant/spawn/parser tests pass. Normal and optional-rage hooks plus
+DLL entry points pass MSVC C++20 /W4 /WX syntax checks; native mask damage, Wraith
+vulnerability and Fell Rider console regression executables pass. All 111 startup
+defaults and damage calculations are preserved. No project/game deployment or
+live process writes were performed. Rebuilt in-game model creation, visible gold,
+preview reopening and save/reload are still required runtime checks.
+
+## v10.147 — Native tint catalog and list command
+
+All 60 listed palette records were checked against the shipped GameDB for
+color-channel masks and absence of gear/stat/skill/buff/combat-action/model
+replacement grants. Catalog fixtures exercise every palette's required channels,
+missing/source/opacity refusal, all aliases/full item names and spawn options,
+case-insensitive dispatch, Native/default and invalid enum behavior, filtering,
+20-entry pagination and invalid pages. Existing tint grant/parser tests pass.
+Model fixtures now also verify skin-, hair- and warpaint-only synchronization
+while retaining unrelated armor channels, plus the previous identity/cache/parts
+guards, existing-captain discovery and native rebuild ordering.
+
+Full normal/optional-rage hooks and DLL entry points pass MSVC C++20 /W4 /WX
+syntax checks; mask/native damage, Wraith vulnerability and Fell Rider console
+regression executables pass. All 111 startup defaults remain unchanged. The user
+reports likely gold on Grom with v10.146; the added palettes' visible results,
+per-piece shader support and save/reload remain live checks. No game deployment
+or process writes were performed during preparation.

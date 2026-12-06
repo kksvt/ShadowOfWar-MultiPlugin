@@ -15,6 +15,7 @@
 #include "sow_command_stall.hpp"
 #endif
 #include "sow_army_orders.hpp"
+#include "sow_ally_loyalty.hpp"
 #include "sow_cheat_death.hpp"
 #include "sow_cheat_death_recovery.hpp"
 #include "sow_command_target_cooldown.hpp"
@@ -26,10 +27,12 @@
 #include "sow_defender_spawn_audit.hpp"
 #include "sow_elven_light_brand.hpp"
 #include "sow_empress_chain_carry.hpp"
+#include "sow_damage_hud.hpp"
 #include "sow_empress_chains.hpp"
 #include "sow_fell_rider.hpp"
 #include "sow_fell_rider_domination.hpp"
 #include "sow_fell_rider_rewards.hpp"
+#include "sow_fell_rider_kill_prediction.hpp"
 #include "sow_mask_attack_rewards.hpp"
 #include "sow_mask_buffs.hpp"
 #include "sow_multi_skills.hpp"
@@ -576,11 +579,20 @@ const std::array hookSteps{
                       cfg::masks::fell_rider::fellRiderGraugDamagePercent,
                       cfg::masks::fell_rider::fellRiderDrakeDamagePercent,
                       cfg::masks::fell_rider::fellRiderSwordGlow,
-                      cfg::masks::fell_rider::fellRiderBeastDomination},
+                      cfg::masks::fell_rider::fellRiderBeastDomination,
+                      cfg::masks::fell_rider::fellRiderMaxDamageBonusPercent},
                      cfg::masks::fell_rider::fellRiderDiagnostics,
                      cfg::masks::fell_rider::fellRiderDamageDiagnostics);
              },
              &sow::fell_rider_rewards::Remove, false, nullptr},
+    HookStep{"Fell Rider kill prediction",
+             [](HookContext &c) {
+                 return sow::fell_rider_kill_prediction::Install(c.base);
+             },
+             &sow::fell_rider_kill_prediction::Remove, false,
+             [](const HookContext &) {
+                 return cfg::masks::fell_rider::fellRiderBeastBonuses && sow::fell_rider_rewards::installed;
+             }},
     HookStep{"Mask attack rewards",
              [](HookContext &c) {
                  return sow::mask_attack_rewards::Install(c.base,
@@ -601,7 +613,8 @@ const std::array hookSteps{
                       cfg::masks::empress::empressChainSecondsPerKill,
                       cfg::masks::empress::empressChainMaxSeconds,
                       cfg::masks::empress::empressChainDamagePercent, cfg::masks::empress::empressDamageGlow,
-                      cfg::masks::empress::empressDamageGlowFill, cfg::masks::empress::empressSwordGlow},
+                      cfg::masks::empress::empressDamageGlowFill, cfg::masks::empress::empressSwordGlow,
+                      cfg::masks::empress::empressMaxDamageBonusPercent},
                      cfg::masks::empress::empressDamageDiagnostics);
              },
              &sow::empress_chain_carry::Remove, false, nullptr},
@@ -619,6 +632,9 @@ const std::array hookSteps{
                                                      cfg::masks::empress::empressChainDiagnostics);
              },
              &sow::empress_chains::Remove, false, nullptr},
+    HookStep{"Ally loyalty",
+             [](HookContext &c) { return sow::ally_loyalty::Install(c.base, cfg::army::preventAllyBetrayal); },
+             &sow::ally_loyalty::Remove, false},
     HookStep{"Army orders",
              [](HookContext &) {
                  return sow::army_orders::Install({cfg::army::enableArmyLeaderCommands,
@@ -652,6 +668,12 @@ const std::array hookSteps{
                                                           cfg::nemesis::nemesisMissionMaxNewPerUpdate});
              },
              &sow::nemesis_generation::Remove, false, nullptr},
+    HookStep{"Native damage HUD",
+             [](HookContext &c) {
+                 return sow::damage_hud::Install(c.base,{cfg::hud::enableNativeDamageHud,
+                     cfg::hud::damageHudOffsetY,cfg::hud::damageHudTextSize,cfg::hud::damageHudOffsetX});
+             },
+             &sow::damage_hud::Remove, false, nullptr},
     HookStep{"Debug commands",
              [](HookContext &) {
                  return sow::debug_commands::Install();

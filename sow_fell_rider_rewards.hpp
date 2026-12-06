@@ -6,10 +6,14 @@
 namespace sow::fell_rider_rewards {
 namespace rider=fell_rider;namespace masks=mask_buffs;namespace vulnerability=wraith_burn_vulnerability;
 struct Config {bool enabled=true;float damagePercent=50,rangeMetres=20,smallBeastWrath=20;bool stackDamage=false,wrathFeedback=true;
-    bool weighted=false;float smallPercent=5,caragorPercent=15,graugPercent=50,drakePercent=100;bool swordGlow=false,observeWhenDisabled=false;};
+    bool weighted=false;float smallPercent=5,caragorPercent=15,graugPercent=50,drakePercent=100;bool swordGlow=false,observeWhenDisabled=false;float maxDamageBonusPercent=-1;};
 inline Config config{};inline bool installed=false,diagnostics=false,damageDiagnostics=false;
 inline void(*damageOutput)(const char*)=nullptr;
 inline std::atomic<float> damagePercent{50};inline std::atomic<bool> stackDamage{false};
+inline std::atomic<float> maxDamageBonusPercent{-1};
+inline float LimitBonus(float percent){const float cap=maxDamageBonusPercent.load();return cap<0?percent:(std::min)(percent,cap);}
+inline bool SetDamageCap(float percent){if(!installed || !config.enabled || !std::isfinite(percent) || (percent!=-1 && (percent<0 || percent>10000)))return false;
+    maxDamageBonusPercent=percent;return true;}
 inline bool SetDamagePercent(float value){if(!installed || !config.enabled || !std::isfinite(value)||value<0||value>10000)return false;
     damagePercent.store(value);return true;}
 inline bool SetStackDamage(bool value){if(!installed || !config.enabled)return false;stackDamage.store(value);return true;}
@@ -61,7 +65,7 @@ inline unsigned SpeciesIndex(const Record& type){
 inline void TraceAura(const masks::Grant& wearer,const std::array<unsigned,5>& counts,float total,float maximum,unsigned count){
     if(!damageDiagnostics)return;
     const float scale=damagePercent.load();const bool stacking=stackDamage.load();
-    const float bonus=config.weighted?(stacking?total:maximum)*scale/100:scale*(stacking?count:unsigned(count!=0));
+    const float bonus=LimitBonus(config.weighted?(stacking?total:maximum)*scale/100:scale*(stacking?count:unsigned(count!=0)));
     const AuraTrace trace{wearer.stats,counts,scale,bonus,config.weighted,stacking};
     if(auraTraceValid && trace==lastAuraTrace)return;lastAuraTrace=trace;auraTraceValid=true;
     const float smallWeight=config.weighted?config.smallPercent:scale,caragor=config.weighted?config.caragorPercent:scale,
@@ -136,18 +140,18 @@ inline bool NearBeast(const masks::Grant& wearer){return NearBeasts(wearer)!=0;}
 inline float Bonus(const masks::Grant& wearer){
     const auto count=NearBeasts(wearer);if(!count)return 0;
     const float percent=damagePercent.load();
-    return config.weighted?(stackDamage.load()?nearbyTotal.load():nearbyMaximum.load())*percent/100:
-        percent*(stackDamage.load()?count:1);
+    return LimitBonus(config.weighted?(stackDamage.load()?nearbyTotal.load():nearbyMaximum.load())*percent/100:
+        percent*(stackDamage.load()?count:1));
 }
-inline float Damage(Address source,float damage,Address definition=0,Address target=0){
+inline float Damage(Address source,float damage,Address definition=0,Address target=0,const char* phase="damage-calculation"){
     const float percent=damagePercent.load();
     if(!installed || !config.enabled || percent<=0 || !std::isfinite(damage) || damage<=0 || !rider::Equipped(source))return damage;
     const auto wearer=Wearer();if(wearer.stats!=source)return damage;
     const float bonus=Bonus(wearer),multiplier=1+bonus/100,scaled=damage*multiplier;
     const bool fallback=!std::isfinite(scaled);const float result=fallback?damage:scaled;
     if(damageDiagnostics){const auto attack=ReadRecord(definition),type=ReadRecord(At<Address>(target,0x60).value);
-        char line[750]{};std::snprintf(line,sizeof(line),"attack=%s target=%s targetStats=%p input=%.6f bonus=+%.2f%% multiplier=%.4f output=%.6f fallback=%u; calculated damage, not measured health loss",
-            attack.nameComplete?attack.name.data():"<unavailable>",type.nameComplete?type.name.data():"<unavailable>",reinterpret_cast<void*>(target),damage,bonus,multiplier,result,unsigned(fallback));DamageLog(line);}
+        char line[800]{};std::snprintf(line,sizeof(line),"attack=%s target=%s targetStats=%p input=%.6f bonus=+%.2f%% multiplier=%.4f output=%.6f fallback=%u phase=%s; calculated damage, not measured health loss",
+            attack.nameComplete?attack.name.data():"<unavailable>",type.nameComplete?type.name.data():"<unavailable>",reinterpret_cast<void*>(target),damage,bonus,multiplier,result,unsigned(fallback),phase);DamageLog(line);}
     return result;
 }
 inline void Update(Address stats){
@@ -216,7 +220,7 @@ inline bool Remove(){
     if(formulaOwner==FormulaOwner::Mask && masks::additionalFormula==&FormulaPolicy)masks::additionalFormula=previousFormula;
     if(grunt_command::onPlayerStatsUpdate==&Update)grunt_command::onPlayerStatsUpdate=previousUpdate;
     empress_sword_fx::ClearOwned(empress_sword_fx::Style::FellRider);previousUpdate=nullptr;
-    installed=false;resources={};nextScan=0;lastSource=0;nearby=false;nearbyCount=0;nearbyTotal=nearbyMaximum=0;rewarding=false;grantVariables=grantFormula=0;grantAmount=0;
+    installed=false;maxDamageBonusPercent=-1;resources={};nextScan=0;lastSource=0;nearby=false;nearbyCount=0;nearbyTotal=nearbyMaximum=0;rewarding=false;grantVariables=grantFormula=0;grantAmount=0;
     {std::lock_guard<std::mutex> lock(auraMutex);lastAuraTrace={};auraTraceValid=false;}damageDiagnostics=false;damageOutput=nullptr;
     {std::lock_guard<std::mutex> lock(beastMutex);beasts={};replaceSlot=0;}
     previousObserve=previousCleanup=previousEvent=nullptr;previousFormula=nullptr;formulaOwner=FormulaOwner::None;
@@ -230,7 +234,8 @@ inline bool Install(Address base,Config requested={},bool log=false,bool damageL
         !std::isfinite(requested.smallBeastWrath)||requested.smallBeastWrath<0||requested.smallBeastWrath>100000)return false;
     for(float value:{requested.smallPercent,requested.caragorPercent,requested.graugPercent,requested.drakePercent})
         if(!std::isfinite(value)||value<0||value>10000)return false;
-    config=requested;damagePercent=requested.damagePercent;stackDamage=requested.stackDamage;diagnostics=log;damageDiagnostics=damageLog;image=base;
+    if(!std::isfinite(requested.maxDamageBonusPercent) || (requested.maxDamageBonusPercent!=-1 && (requested.maxDamageBonusPercent<0 || requested.maxDamageBonusPercent>10000)))return false;
+    config=requested;maxDamageBonusPercent=config.maxDamageBonusPercent;damagePercent=requested.damagePercent;stackDamage=requested.stackDamage;diagnostics=log;damageDiagnostics=damageLog;image=base;
     if(!config.enabled && !config.observeWhenDisabled)return true;if(!rider::installed)return false;
     const auto hook=[&](unsigned slot,Address rva,Address callback,const std::array<unsigned char,12>& signature,bool floating=false){
         if(Read<std::array<unsigned char,12>>(base+rva).value!=signature || !gateways[slot].Create(callback,floating))return false;

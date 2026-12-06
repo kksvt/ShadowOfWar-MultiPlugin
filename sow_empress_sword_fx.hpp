@@ -23,7 +23,17 @@ inline unsigned strengthHash=0; // k_fWeaponEmissiveScale; resolved with the nat
 enum class Style {Empress,FellRider};
 inline Style ownerStyle=Style::Empress;
 inline std::atomic<float> selectedPalette{redPalette},selectedStrength{1};
-inline float Strength(float bonus){return 1.0f+(std::min)(3.0f,std::log2(1.0f+(std::max)(0.0f,bonus)/100.0f));}
+inline std::atomic<float> selectedBonusPercent{0};
+// Few stable levels: smoke draws sample intensity once. Restarting only on
+// these boundaries avoids retaining queue-owned handles or rebinding per frame.
+inline float Strength(float bonus){
+    if(bonus<50)return 0.1f;if(bonus<75)return 0.65f;if(bonus<100)return 1.5f;
+    if(bonus<200)return 3.0f;if(bonus<300)return 3.5f;return 4.0f;
+}
+inline ULONGLONG(*clock)()=&GetTickCount64;
+inline ULONGLONG nextStrengthChange=0;
+inline std::atomic<bool> nativeMightActive{false};
+inline bool MightHasPriority(){return nativeMightActive.load(std::memory_order_relaxed) && selectedBonusPercent.load(std::memory_order_relaxed)<=50.0f;}
 inline empress_sword_trail::Appearance TrailAppearance(){
     const float palette=selectedPalette.load(std::memory_order_relaxed),strength=selectedStrength.load(std::memory_order_relaxed);
     return palette==1.0f?empress_sword_trail::Appearance{7.0f,{0.025f*strength,0.001f*strength,0.06f*strength}}:
@@ -81,8 +91,8 @@ inline void RecordOwnership(const Ownership& o){
 inline void FinishTrace(){
     if(!traceArmed.exchange(false) || !diagnostics)return;
     char line[700]{};
-    std::snprintf(line,sizeof(line),"[EmpressSword] palette=5 setup=%s initial=%u update=%u sampled=%u ownershipRejects(type/group/link/instance/sequence)=%u/%u/%u/%u/%u owned=%u props=%u paletteFields=%u writes=%u mightRedirects=%u\n",
-        traceSetup,traceInitial.load(),traceUpdates.load(),(std::min)(4096u,traceSamples.load()),traceOwners[0].load(),traceOwners[1].load(),traceOwners[2].load(),traceOwners[3].load(),traceOwners[4].load(),traceOwners[5].load(),traceProps.load(),tracePalette.load(),traceWrites.load(),empress_might_fx::redirected.load());
+    std::snprintf(line,sizeof(line),"[EmpressSword] palette=%.1f strength=%.2f nativeMight=%u setup=%s initial=%u update=%u sampled=%u ownershipRejects(type/group/link/instance/sequence)=%u/%u/%u/%u/%u owned=%u props=%u paletteFields=%u writes=%u mightRedirects=%u\n",
+        selectedPalette.load(),selectedStrength.load(),unsigned(nativeMightActive.load()),traceSetup,traceInitial.load(),traceUpdates.load(),(std::min)(4096u,traceSamples.load()),traceOwners[0].load(),traceOwners[1].load(),traceOwners[2].load(),traceOwners[3].load(),traceOwners[4].load(),traceOwners[5].load(),traceProps.load(),tracePalette.load(),traceWrites.load(),empress_might_fx::redirected.load());
     sow::console::Write(line);OutputDebugStringA(line);
     std::snprintf(line,sizeof(line),"[EmpressSword] sampleStage=%u key=%016llX frame=%016llX group=%016llX groupType=%016llX link=%016llX sequence=%016llX propsType=%016llX parameterType=%016llX paletteHash=%08X trailAttempts=%u trailBinds=%u trailDrawType=%016llX trailSetter=%016llX; observational samples\n",
         traceBest.load()?traceBest.load()-1:0,static_cast<unsigned long long>(traceKey.load()),static_cast<unsigned long long>(traceFrame.load()),static_cast<unsigned long long>(traceGroup.load()),static_cast<unsigned long long>(traceGroupType.load()),static_cast<unsigned long long>(traceLink.load()),static_cast<unsigned long long>(traceSequence.load()),static_cast<unsigned long long>(tracePropsType.load()),static_cast<unsigned long long>(traceParameterType.load()),traceHash.load(),empress_sword_trail::attempts.load(),empress_sword_trail::bound.load(),static_cast<unsigned long long>(empress_sword_trail::observedDrawType.load()),static_cast<unsigned long long>(empress_sword_trail::observedSetter.load()));
@@ -141,10 +151,13 @@ inline void Tint(Address key,Address parameters){
     if(!object || parameterType!=image+0x1DC47B8 || !setter)return;
     // CMaterialOverrideHandle::SetParamFloat; its queued copy retains no pointer
     // to our stack. Native strength/mask and all unrelated parameters stay intact.
-    reinterpret_cast<FloatParameterFn>(setter)(object,hash,selectedPalette.load(std::memory_order_relaxed));
+    // Both effects use one blade palette slot. Might keeps green through +50%;
+    // above that the mask blade wins. Its independent trail keeps its color.
+    const bool might=MightHasPriority();
+    reinterpret_cast<FloatParameterFn>(setter)(object,hash,might?4.0f:selectedPalette.load(std::memory_order_relaxed));
     // Override only a parameter explicitly present in this private controller.
     for(unsigned i=0;strengthHash && i<8;++i)if(At<unsigned>(props,0xB0+0x20*i).value==strengthHash){
-        reinterpret_cast<FloatParameterFn>(setter)(object,strengthHash,selectedStrength.load(std::memory_order_relaxed));break;}
+        reinterpret_cast<FloatParameterFn>(setter)(object,strengthHash,might?1.0f:selectedStrength.load(std::memory_order_relaxed));break;}
     if(tracing)++traceWrites;
     if(!tintReported.exchange(true))Log("mask sword palette and intensity submitted to private FX; canonical unrelated effects excluded");
 }
@@ -213,12 +226,25 @@ inline Address RedirectMight(Address stats,Address sequence){
     const auto owner=mightOwner.load();
     if(!owner || stats!=owner->id.stats || !Live(owner->id))return sequence;
     const auto& m=owner->mapping;
-    if(sequence==m.canonical && m.canonical && m.red)return m.red;
-    if(sequence==m.sheathedCanonical && m.sheathedCanonical && m.sheathedRed)return m.sheathedRed;
+    const bool drawn=sequence==m.canonical && m.canonical;
+    const bool sheathed=sequence==m.sheathedCanonical && m.sheathedCanonical;
+    if(drawn || sheathed)
+        empress_might_fx::nativeCurseSeen=true;
+    // Keep the native green below/equal to 50%. Above that, its selected FX
+    // also uses our owned alias, so a later Might update cannot repaint red/blue.
+    if(selectedBonusPercent.load(std::memory_order_relaxed)>50.0f){
+        if(drawn && m.red)return m.red;
+        if(sheathed && m.sheathedRed)return m.sheathedRed;
+    }
     return sequence;
+}
+inline void CompleteMight(Address stats,bool active){
+    const auto owner=mightOwner.load();if(!owner || stats!=owner->id.stats)return;
+    nativeMightActive=tintActive.load(std::memory_order_relaxed) && Live(owner->id) && active;
 }
 inline void Clear() noexcept {
     tintActive=false;tintReported=false;
+    nativeMightActive=false;nextStrengthChange=0;
     mightOwner.store(nullptr);
     FinishTrace();
     empress_sword_trail::Clear();
@@ -266,9 +292,14 @@ inline void SyncBonus(Address stats,Address actor,float percent,Style style=Styl
     if(!enabled)return;
     if(!std::isfinite(percent) || percent<=0){ClearOwned(style);return;}
     if(ownerStyle!=style){Clear();ownerStyle=style;}
+    selectedBonusPercent=percent;
     selectedPalette=style==Style::FellRider?redPalette:1.0f;
-    selectedStrength=Strength(percent);
+    const auto strength=Strength(percent);const auto now=clock();
+    const bool changed=state.controller && selectedStrength.load()!=strength && now>=nextStrengthChange;
+    if(changed)Clear();
+    if(!state.controller)selectedStrength=strength;
     Sync(stats,actor,true);
+    if(changed)nextStrengthChange=now+500;
 }
 inline bool Remove(){
     Clear();enabled=false;
@@ -308,6 +339,7 @@ inline bool Install(Address base,bool requested,bool log=false){
         sow::console::Write("[EmpressSword] trail overlay installation unavailable; red blade retained\n");
     if(!empress_might_fx::Install(base,&RedirectMight,log))
         sow::console::Write("[EmpressSword] native Might visual bridge unavailable; private sword indicator retained\n");
+    else empress_might_fx::completed=&CompleteMight;
     enabled=true;return true;
 }
 } // namespace sow::empress_sword_fx
