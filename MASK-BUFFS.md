@@ -44,11 +44,27 @@ requests the shipped curse explosion on native glaive-hit explosion events and
 on plain, non-elemental Elven Light. Both Might levels and the plain low-hit-
 counter/wide variants are covered. Freezing, fire and poison Elven Light are
 excluded, as are the separate destructible-object explosion AOEs. The added
-effect uses the mask's native curse AOE (450 engine units / 4.5 m radius), effects,
+effect uses the mask's native curse AOE (450 engine units / 4.5 m radius),
 alignment and eligibility; it does not bypass curse immunity or terror/rage rules.
 The Elven Light explosion is an additional effect, not a replacement of Elven
 Light or its branding extension. Already branded allies remain subject to the
 native AOE alignment rules rather than being forced to receive Curse.
+
+### General explosion visual trial — v10.148
+
+The added glaive and plain Elven Light explosions now request the shipped
+`fx\weapons\grenades\curse\curse_gren_explo.fxp`: black smoke, red flash/rings
+and red dynamic light in the installed asset data. Live appearance is awaiting
+testing. Rebuild and restart, equip General, and compare both Elven Light Might
+levels and glaive hits. No extra asset installation is needed.
+
+A checked hook at RVA `0x4EAD54` substitutes only the FX-path argument of these
+specific native AOE requests, including a tick performed during construction.
+Delayed requests are bounded to 64 entries, consumed once and expire after five
+seconds. Exact caster/equipment, AOE root, tick and original FX-path checks are
+required; failure retains the original visual. Curse gameplay, target collection,
+radius and native FX placement remain unchanged. Consume/Drain explosions and
+the melee-retaliation addition retain their existing visuals.
 
 General also creates a curse explosion whenever a successful native melee hit
 lands on the wearer (100% trigger chance). It uses the Darkest Armor's

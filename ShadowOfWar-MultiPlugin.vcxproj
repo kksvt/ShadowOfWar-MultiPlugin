@@ -227,6 +227,8 @@
     <ClInclude Include="sow_fell_rider_rewards.hpp" />
     <ClInclude Include="sow_forced_return_rewards.hpp" />
     <ClInclude Include="sow_gear_resurrection.hpp" />
+    <ClInclude Include="sow_give_gear.hpp" />
+    <ClInclude Include="sow_give_gear_catalog.hpp" />
     <ClInclude Include="sow_grunt_aggression.hpp" />
     <ClInclude Include="sow_grunt_command.hpp" />
     <ClInclude Include="sow_grunt_command_native_trace.hpp" />

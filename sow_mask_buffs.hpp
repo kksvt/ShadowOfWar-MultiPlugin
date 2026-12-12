@@ -218,6 +218,68 @@ inline Grant General(Address stats) {
     for(const auto& g:*current)if(g.mask==Mask::General && g.stats==stats && Live(g))return g;
     return {};
 }
+// 4EAD54 consumes (AOE instance, tick record, FX path, position). Substitute
+// only this visual argument; target collection and curse dispatch stay native.
+using ExplosionFXFn=void(__fastcall*)(Address,Address,Address,Address);
+inline ExplosionFXFn originalExplosionFX=nullptr;
+inline std::unique_ptr<PLH::x64Detour> explosionFXHook;
+inline std::uint64_t explosionFXTrampoline=0;
+inline constexpr char redCurseFX[]="fx\\weapons\\grenades\\curse\\curse_gren_explo.fxp";
+inline constexpr char nativeCurseFX[]="fx\\characters\\enemy\\nazgul_kraken\\suladan\\suladan_decimate_aoe.fxp";
+struct ExplosionRequest {Address aoe=0;Grant grant{};ULONGLONG until=0;};
+inline std::array<ExplosionRequest,64> explosionRequests{};
+inline std::mutex explosionMutex;
+struct ExplosionScope {
+    Grant grant{};bool used=false;ExplosionScope* previous=nullptr;
+    inline static thread_local ExplosionScope* current=nullptr;
+    explicit ExplosionScope(const Grant& g):grant(g),previous(current){current=this;}
+    ~ExplosionScope(){current=previous;}
+};
+template<class Invoke>inline Address RedCurse(const Grant& g,Invoke invoke) {
+    ExplosionScope scope(g);
+    const auto result=invoke();
+    if(result && !scope.used && Live(g)) {
+        const auto now=GetTickCount64();
+        std::lock_guard<std::mutex> lock(explosionMutex);
+        // The native curse AOE is a single zero-delay tick. A full table falls
+        // back to the original visual rather than displacing an active request.
+        for(auto& request:explosionRequests)if(!request.aoe || request.until<=now || request.aoe==result) {
+            request={result,g,now+5000};break;
+        }
+    }
+    return result;
+}
+inline bool RedExplosion(Address aoe,Address tick,Address path) {
+    if(!installed || !generalEnabled || !generalActive.load() || !aoe ||
+       !ReadRecord(tick).Named("PC_CurseAoE_OnHoGKill_Tick"))return false;
+    const auto source=At<Address>(aoe,0x38),root=At<Address>(aoe,0xD0);
+    if(!source.readable || !root.readable)return false;
+    Grant g;
+    const auto pending=ExplosionScope::current;
+    if(pending && !pending->used && source.value==pending->grant.stats && root.value==pending->grant.curseAOE) {
+        pending->used=true;g=pending->grant;
+    } else {
+        const auto now=GetTickCount64();
+        std::lock_guard<std::mutex> lock(explosionMutex);
+        for(auto& request:explosionRequests)if(request.aoe==aoe) {
+            if(request.until>now && source.value==request.grant.stats && root.value==request.grant.curseAOE)g=request.grant;
+            request={};break; // One FX emission per native zero-delay tick.
+        }
+    }
+    if(!g.instance || !Live(g) || General(g.stats).instance!=g.instance)return false;
+    const auto original=Read<std::array<char,sizeof(nativeCurseFX)>>(path);
+    return original.readable && std::memcmp(original.value.data(),nativeCurseFX,sizeof(nativeCurseFX))==0;
+}
+inline void __fastcall ExplosionFX(Address aoe,Address tick,Address path,Address position) {
+    originalExplosionFX(aoe,tick,RedExplosion(aoe,tick,path)?reinterpret_cast<Address>(redCurseFX):path,position);
+}
+inline bool InstallExplosionFX(Address base) {
+    constexpr std::array<unsigned char,15> bytes{0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x48,0x89,0x78,0x18};
+    if(Read<std::array<unsigned char,15>>(base+0x4EAD54).value!=bytes)return false;
+    explosionFXHook=std::make_unique<PLH::x64Detour>(base+0x4EAD54,reinterpret_cast<Address>(&ExplosionFX),&explosionFXTrampoline);
+    if(!explosionFXHook->hook()){explosionFXHook.reset();return false;}
+    originalExplosionFX=PLH::FnCast(explosionFXTrampoline,static_cast<ExplosionFXFn>(nullptr));return true;
+}
 // Native 2DAC84 emits successful-hit events 15 (AI) / 16 (player).
 // This is downstream of attack resolution; prediction calls never arrive here.
 inline bool MeleeAttack(Address attack) {
@@ -362,10 +424,10 @@ inline Address __fastcall Position(Address manager,Address stats,Address positio
     // Preserve an independently equipped Threshing Sword's ordinary explosion.
     if(other) {
         const auto original=originalPosition(manager,stats,position,aoe);
-        if(original)originalPosition(manager,stats,position,g.curseAOE);
+        if(original)RedCurse(g,[&]{return originalPosition(manager,stats,position,g.curseAOE);});
         Log("glaive hit; retained machine explosion and added curse");return original;
     }
-    const auto result=originalPosition(manager,stats,position,g.curseAOE);
+    const auto result=RedCurse(g,[&]{return originalPosition(manager,stats,position,g.curseAOE);});
     Log(result?"glaive hit; native curse explosion requested":"glaive curse AOE creation failed");
     return result;
 }
@@ -378,20 +440,23 @@ inline Address Create(Address context,Address stats,Address aoe,bool flag,Create
         if(other<0)return invoke(aoe);
         struct Guard{bool old=creating;Guard(){creating=true;}~Guard(){creating=old;}} guard;
         if(other) {
-            const auto original=invoke(aoe);if(original)next(context,stats,g.curseAOE,flag);return original;
+            const auto original=invoke(aoe);if(original)RedCurse(g,[&]{return next(context,stats,g.curseAOE,flag);});return original;
         }
-        return invoke(g.curseAOE);
+        return RedCurse(g,[&]{return invoke(g.curseAOE);});
     }
     const auto result=invoke(aoe);
     if(result && PlainLight(ReadRecord(aoe)) && Live(g)) {
         struct Guard{bool old=creating;Guard(){creating=true;}~Guard(){creating=old;}} guard;
-        next(0,stats,g.curseAOE,false);
+        RedCurse(g,[&]{return next(0,stats,g.curseAOE,false);});
         Log("plain Elven Light; additional native curse explosion requested");
     }
     return result;
 }
 inline bool Remove() {
     // Called only with game threads quiescent. Keep callbacks if an unhook fails.
+    if(explosionFXHook){if(!explosionFXHook->unHook())return false;explosionFXHook.reset();}
+    originalExplosionFX=nullptr;
+    {std::lock_guard<std::mutex> lock(explosionMutex);explosionRequests={};}
     if(eventHook){if(!eventHook->unHook())return false;eventHook.reset();}
     if(!eventGateway.Remove())return false;
     originalEvent=nullptr;eventPredicate=nullptr;resourceGain=nullptr;attackCategories=nullptr;categoryValue=nullptr;iteratorDone=nullptr;retaliationCreate=nullptr;
@@ -411,7 +476,7 @@ inline bool Remove() {
     originalPosition=nullptr;originalFormula=nullptr;indexOf=nullptr;return true;
 }
 inline bool Install(bool empress=true,bool general=true,bool log=false) {
-    if(installed || eventHook || eventGateway.entry || positionHook || formulaHook || formulaGateway.entry || curseHitHook || cursePropertyHook || cursePropertyGateway.entry)return false;
+    if(installed || explosionFXHook || eventHook || eventGateway.entry || positionHook || formulaHook || formulaGateway.entry || curseHitHook || cursePropertyHook || cursePropertyGateway.entry)return false;
     if(!empress && !general)return true;
     if(!ring_might::applyHook || !gear_resurrection::installed || !raise_dead_bridge::creationHook ||
         ((empress || general) && wraith_burn_vulnerability::formulaOverride))return false;
@@ -422,7 +487,7 @@ inline bool Install(bool empress=true,bool general=true,bool log=false) {
     constexpr std::array<unsigned char,12> indexBytes{0x48,0x83,0xec,0x28,0x48,0x85,0xc9,0x75,0x05,0x83,0xc8,0xff};
     if(Read<std::array<unsigned char,12>>(base+0x1898E8).value!=indexBytes)return false;
     if(general) {
-        if(!InstallEvents(base) || !InstallCurseGate(base)){Remove();return false;}
+        if(!InstallEvents(base) || !InstallCurseGate(base) || !InstallExplosionFX(base)){Remove();return false;}
         if(Read<std::array<unsigned char,12>>(base+0xFDEFC).value!=positionBytes)return false;
         positionHook=std::make_unique<PLH::x64Detour>(base+0xFDEFC,reinterpret_cast<Address>(&Position),&positionTrampoline);
         if(!positionHook->hook()){positionHook.reset();Remove();return false;}
@@ -442,7 +507,7 @@ inline bool Install(bool empress=true,bool general=true,bool log=false) {
     ring_might::beforeApplyObserver=&Before;ring_might::afterApplyObserver=&After;
     if(general)raise_dead_bridge::creationOverride=&Create;
     if((empress || general) && wraith_burn_vulnerability::formulaHook)wraith_burn_vulnerability::formulaOverride=&Cost;
-    char text[220]{};std::snprintf(text,sizeof(text),"v3 installed; Empress=%u General=%u; melee retaliation=100%%; curse hit Might=1; stunned/KD=%u; equip masks after installation",
+    char text[220]{};std::snprintf(text,sizeof(text),"v4 installed; Empress=%u General=%u; red/black Elven Light/glaive FX; retaliation=100%%; curse hit Might=1; stunned/KD=%u; equip masks after installation",
         unsigned(empress),unsigned(general),unsigned(general));Log(text);
     return true;
 }

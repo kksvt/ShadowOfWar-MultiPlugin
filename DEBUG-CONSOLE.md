@@ -1,7 +1,7 @@
-# Gameplay debug console — v10.142
+# Gameplay debug console — v10.152
 
 Experimental debug tools for the inspected SoW build. Rebuild/restart and look
-for `[SoWDebug] v18 installed`. Set `enableDebugConsole=true` and
+for `[SoWDebug] v24 installed`. Set `enableDebugConsole=true` and
 `enableDebugCommands=true`. Command input is independent of
 `enableCheatDeathTuning`. hooks.cpp includes, installation and removal are wired.
 
@@ -15,6 +15,34 @@ and remains configurable with `forgeChance`, default 5%.
 
 Click the plugin's Windows console, type a command and press Enter. Input is
 queued; return to/resume the game for execution on the native update thread.
+
+## Granting gear
+
+`giveGear <Gear|NG_record> [secondary=<affix|random|none>] [look=<record|native>] [level=<1..90|native>] [unlocked=<true|false>]`
+creates one main-campaign item, defaulting to player level and an unlocked primary.
+Explicit positive levels are capped at 90. `unlocked=false` retains a native
+unlock challenge; recipes without a valid locked challenge are refused. Arguments
+may also be positional. Omitted secondary selects a random entry from that
+gear's native initial secondary pool; omitted look uses its native builder. The compact
+`RangerSword` look alias selects a standard Ranger sword model.
+
+```text
+giveGear Humiliator
+giveGear NG_1Sword_E_MightUnlimOnEliteKill_4E secondary=1Sword_ChanceApplyFireOnCrit look=RangerSword
+giveGear Humiliator - RangerSword
+giveGear Humiliator level=90 unlocked=false
+listGear humiliator
+listGearBonuses Humiliator
+listGearLooks Humiliator
+listGear - 1
+```
+
+Lists show 20 records per zero-based page, support case-insensitive filters,
+and show readable English names alongside identifiers. A gear name supplied
+to the bonus/look list filters compatible choices. Use compact names without
+spaces or the exact listed record identifiers. Unknown/ambiguous names and
+incompatible bonuses/slots are rejected. See [giving gear](GIVE-GEAR.md) and
+the complete [supported values](GEAR-CATALOG.md).
 
 ## Commands, help and current values
 
@@ -655,3 +683,14 @@ Empress changes immediately update its owned native stat and invalidate dependen
 damage caches while preserving unrelated contributions, streak kills and expiry.
 Fell Rider clamps its shared effective bonus after stacking/scale, so preview,
 damage calculations, HUD and sword input use the same capped amount.
+
+Explicit secondary choices may use any supported bonus from the same equipment
+slot, including bonuses excluded from the item's initial drop pool. Random
+selection continues to use that native drop pool. For example:
+
+```text
+giveGear Amaranthine secondary=1Sword_MightRecovOnAttack level=90 unlocked=true
+```
+
+This pairs the epic Might-on-hit primary with the normal Might-on-hit secondary.
+The latter's inspected native value table reaches 3 Might at high levels.

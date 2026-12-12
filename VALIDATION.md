@@ -1,5 +1,54 @@
 # Validation and remaining limits
 
+## Gear level and unlock options — v10.150
+
+`giveGear` adds optional `level=` (positive integer, saturates at 90) and
+`unlocked=` (defaults true). Locked mode uses the native challenge constructor,
+requires a real tier/objective and keeps the primary out of the active affix
+list. The native inventory clone must rebind the challenge owner to its new
+item. Unsupported locked recipes are refused before inventory mutation.
+Defaults and existing secondary/look choices remain intact.
+
+MSVC C++20 /W4 /WX fixtures pass for both unlock states, level 90 saturation,
+invalid numeric/boolean options, four positional options, duplicate options,
+challenge failure cleanup and unchanged console registry behavior. Full hooks
+normal and optional rage compilation checks pass. No live grant, objective
+completion or save/reload was performed; test those after rebuilding.
+
+## Native gear grant console — v10.149
+
+`giveGear` uses native temporary construction/baseline building, affix value
+computation, origin allocation, inventory cloning and temporary destruction.
+No additional hook is installed. Exact helper signatures and any owned
+add-item trampoline are checked before use. The grant's returned item, NG
+origin, primary/secondary and appearance are checked and logged as `verified`.
+
+Fixtures cover known Humiliator/NG/affix aliases, catalog compatibility, native
+argument forwarding, cleanup after native rejection or malformed construction,
+specific affixes/look, destination capacity and another overfull slot, plus
+case-insensitive help/list commands, pagination, invalid options and unavailable
+player refusal. Catalog generation checked all 60 supported baseline builders
+for absent embedded Nemesis challenges and fixed level overrides. Full normal/
+optional-rage hooks syntax passes MSVC x64 C++20 /W4 /WX. All existing startup
+settings and central damage routines are preserved. Live item naming/model,
+bonus behavior, gear-menu refresh and save/reload remain to be tested.
+
+## General red/black explosion trial — v10.148
+
+IDA confirms RVA `0x4EAD54` accepts the AOE instance, tick, FX path and position;
+the native tick calls it before target collection. The visual hook preserves
+the other arguments and all gameplay dispatch. Its entry signature is checked.
+The replacement asset's black smoke/red sprites/red light are present in both
+installed Patch_01 and Patch_DLC3 variants.
+
+Mask lifecycle/AOE and General retaliation/Might fixtures pass, along with
+Wraith state-only regressions. The new fixture checks construction-time and
+deferred visual requests, forwarding, one-shot consumption, unrelated ticks,
+paths, sources and roots, unequip and cleanup. Full hooks compile checks pass
+with and without optional rage recovery (MSVC x64 C++20 /W4 /WX). Startup
+settings and existing central damage routines are preserved. Live visual
+appearance and asset loading remain to be tested; no DLL/game deployment.
+
 ## Sword threshold levels and Might coexistence — v10.144
 
 Sword fixtures verify faint under-50% strength, intermediate 50/75% levels and
@@ -772,3 +821,28 @@ regression executables pass. All 111 startup defaults remain unchanged. The user
 reports likely gold on Grom with v10.146; the added palettes' visible results,
 per-piece shader support and save/reload remain live checks. No game deployment
 or process writes were performed during preparation.
+
+## Explicit secondary pool correction — v10.151
+
+Amaranthine's initial AdditionalNemesisAffixList excludes 1Sword_MightRecovOnAttack,
+but that is a supported sword affix whose native high-level value is 3 Might.
+Explicit choices now validate against the supported same-slot catalog; random
+selection still uses the per-recipe initial pool. Tests cover the user's exact
+command reaching context validation, the bonus list, native grant of both affixes
+and continued cross-slot refusal. Normal/optional hooks compile checks pass.
+Live additive Might gain remains to be verified after rebuilding.
+
+## Origin source-name offset correction — v10.152
+
+The v10.151 source-label attempt was ineffective in the user's live test.
+Native named save reader `0x1C019F8` explicitly labels origin `+0x18` as NameHash
+and `+0x1C` as RarityHash; binary reader `0x1C0198C` agrees. v10.152 uses a named
+OriginData struct with checked layout, puts localized Rewards `0x35548B6C` into
+NameHash and restores RarityHash to zero. The normal native clone persists both
+fields. This does not migrate earlier items or replay daily/weekly rewards.
+
+Fixtures assert the native field offsets separately for construction and the
+returned copy, plus ordinary and locked grants, levels, secondary compatibility,
+console validation and prior registry behavior. MSVC C++20 /W4 /WX fixtures and
+normal/optional hooks compile checks pass. Live source-label rendering still
+needs confirmation on a freshly granted item after rebuilding/restarting.

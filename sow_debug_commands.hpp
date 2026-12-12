@@ -8,6 +8,8 @@
 #include "sow_fell_rider_rewards.hpp"
 #include "sow_empress_chain_carry.hpp"
 #include "sow_settings.hpp"
+#include "sow_give_gear.hpp"
+#include <random>
 #include <thread>
 #include <string>
 #include <sstream>
@@ -665,6 +667,73 @@ inline void RunForced(const Arguments& args){
 }
 inline void RunHelp(const Arguments& args);
 
+inline void RunGearList(const Arguments& args) {
+    namespace gg=give_gear;
+    unsigned page=0;if(!ParsePage(args,2,page)){Usage(args[0].c_str());return;}
+    const std::string filter=args.size()>1&&args[1]!="-"?args[1]:"";
+    const auto selected=gg::FindGear(filter);unsigned count=0,shown=0;
+    const auto emit=[&](const char* record,const char* label,const char* detail,unsigned slot){
+        const char* type=slot==0?"Sword":slot==1?"Dagger":slot==2?"Bow":slot==11?"Cloak":slot==12?"Armor":"Ring";
+        if(!selected && !filter.empty() && !ContainsAscii(record,filter) && !ContainsAscii(label,filter) && !ContainsAscii(detail,filter) && !ContainsAscii(type,filter))return;
+        if(count++/20==page){Print("%s | %s | %s%s%s",record,label,type,*detail?" | ":"",detail);++shown;}};
+    if(EqualAscii(args[0],"listGear")) {
+        // A gear-name filter still behaves as a filter, not an unfiltered list.
+        for(const auto& g:gg::gearCatalog){if(selected && &g!=selected)continue;emit(g.record,g.label,g.primary,g.slot);}
+    } else if(EqualAscii(args[0],"listGearBonuses")) {
+        for(const auto& b:gg::bonusCatalog){if(selected && selected->slot!=b.slot)continue;emit(b.record,b.label,b.description,b.slot);}
+    } else for(const auto& l:gg::lookCatalog){if(selected && (l.slot!=selected->slot||l.weapon!=selected->weapon))continue;emit(l.record,l.label,"",l.slot);}
+    Print("%u matches; page %u (%u displayed). %s [filter|Gear|-] [page]; pages start at 0",count,page,shown,args[0].c_str());
+}
+inline void RunGiveGear(const Arguments& args) {
+    namespace gg=give_gear;
+    const auto gear=gg::FindGear(args[1]);
+    if(!gear){Print("unknown or ambiguous gear; use listGear (exact NG record or unique name such as Humiliator)");return;}
+    std::string secondaryName,lookName,levelName,unlockName;bool secondSet=false,lookSet=false,levelSet=false,unlockSet=false;
+    for(std::size_t i=2;i<args.size();++i){const auto split=args[i].find('=');
+        if(split!=std::string::npos){const auto key=args[i].substr(0,split),value=args[i].substr(split+1);
+            if(value.empty()){Usage("giveGear");return;}
+            if(EqualAscii(key,"secondary")&&!secondSet){secondaryName=value;secondSet=true;}
+            else if(EqualAscii(key,"look")&&!lookSet){lookName=value;lookSet=true;}
+            else if(EqualAscii(key,"level")&&!levelSet){levelName=value;levelSet=true;}
+            else if(EqualAscii(key,"unlocked")&&!unlockSet){unlockName=value;unlockSet=true;}
+            else {Usage("giveGear");return;}}
+        else if(!secondSet){secondaryName=args[i];secondSet=true;}
+        else if(!lookSet){lookName=args[i];lookSet=true;}
+        else if(!levelSet){levelName=args[i];levelSet=true;}
+        else if(!unlockSet){unlockName=args[i];unlockSet=true;}
+        else {Usage("giveGear");return;}}
+    unsigned requestedLevel=0;bool unlocked=true;
+    if(levelSet&&!EqualAscii(levelName,"native")&&levelName!="-"){
+        if(levelName.empty()||levelName.find_first_not_of("0123456789")!=std::string::npos){Print("level must be a positive whole number (capped at 90), native or -");return;}
+        // Saturating parse also accepts arbitrarily large positive inputs safely.
+        for(char c:levelName)requestedLevel=(std::min)(90u,requestedLevel*10u+unsigned(c-'0'));
+        if(!requestedLevel){Print("level must be at least 1 (maximum grant level 90)");return;}}
+    if(unlockSet){if(EqualAscii(unlockName,"false")||EqualAscii(unlockName,"off")||unlockName=="0")unlocked=false;
+        else if(!EqualAscii(unlockName,"true")&&!EqualAscii(unlockName,"on")&&unlockName!="1"){Print("unlocked must be true/false, on/off or 1/0");return;}}
+    const gg::BonusEntry* bonus=nullptr;const gg::LookEntry* look=nullptr;
+    if(secondSet&&!EqualAscii(secondaryName,"native")&&!EqualAscii(secondaryName,"random")&&secondaryName!="-"&&!EqualAscii(secondaryName,"none")) {
+        bonus=gg::FindBonus(*gear,secondaryName);if(!bonus){Print("unknown/ambiguous/incompatible secondary; use listGearBonuses %s",gear->record);return;}}
+    else if(!secondSet||!EqualAscii(secondaryName,"none")) {
+        std::vector<const gg::BonusEntry*> pool;for(const auto& b:gg::bonusCatalog)if(b.slot==gear->slot&&gg::AllowedBonus(*gear,b.record))pool.push_back(&b);
+        if(!pool.empty()){static std::mt19937 rng(static_cast<unsigned>(GetTickCount64()));bonus=pool[std::uniform_int_distribution<std::size_t>(0,pool.size()-1)(rng)];}}
+    if(lookSet&&!EqualAscii(lookName,"native")&&lookName!="-") {
+        look=gg::FindLook(lookName);if(!look){Print("unknown or ambiguous appearance; use listGearLooks %s; RangerSword is also accepted",gear->record);return;}}
+    if(!cd::MainCampaign()||!player){Print("giveGear requires the loaded main campaign player");return;}
+    const auto actor=player(),stats=At<Address>(actor,0x26A8).value;
+    const auto inventory=wraith_burn::PlayerInventory(stats);
+    if(!actor||!inventory||At<Address>(inventory,0x440).value!=stats){Print("live player inventory is unavailable; return to gameplay");return;}
+    if(!gg::Initialize(image)){Print("giveGear unavailable: native service signature mismatch");return;}
+    const auto manager=At<Address>(image,0x26FFAA8).value;
+    const auto progression=At<Address>(manager,0x6D20).value;
+    if(!requestedLevel&&!progression){Print("player level unavailable");return;}
+    const auto result=gg::Give(inventory,requestedLevel?requestedLevel:static_cast<unsigned>(gg::native.level(progression)),*gear,bonus,look,unlocked);
+    if(result.error){Print("giveGear refused: %s",result.error);return;}
+    Print("gear granted %s (%s) level=%u id=%u secondary=%s look=%s unlocked=%u verified=%u; native inventory copy",
+        gear->record,gear->label,result.level,At<unsigned>(result.instance,0x20).value,bonus?bonus->record:"<none>",
+        ReadRecord(At<Address>(result.instance,gear->weapon?0x40:0x48).value).name.data(),unsigned(unlocked),unsigned(result.confirmed));
+    if(!result.confirmed)Print("native grant returned an item but its identity/affixes/look did not all verify; inspect it before repeating the command");
+}
+
 // Add a command here with its handler, usage, argument bounds and optional
 // current-value callback. Help and dispatch use the same definitions.
 inline constexpr std::array commandTable{
@@ -678,6 +747,10 @@ inline constexpr std::array commandTable{
     Command{"listPersonalities","[filter|-] [page]","list personality records; pages start at 0",0,2,&RunPersonalities},
     Command{"listTribes","[filter]","list supported spawn tribe aliases and records",0,1,&RunTribes},
     Command{"listTints","[filter|-] [page]","list supported native tint palettes, affected colors and availability; pages start at 0",0,2,&RunTints},
+    Command{"listGear","[filter|-] [page]","list supported main-campaign named gear and NG records",0,2,&RunGearList},
+    Command{"listGearBonuses","[Gear|filter|-] [page]","list native secondary bonuses; a gear name filters compatible choices",0,2,&RunGearList},
+    Command{"listGearLooks","[Gear|filter|-] [page]","list player appearance records; a gear name filters the equipment slot",0,2,&RunGearList},
+    Command{"giveGear","<Gear|NG_record> [secondary=<affix|random|none>] [look=<record|native>] [level=<1..90|native>] [unlocked=<true|false>]","grant one item; default player level/unlocked; levels capped at 90; optional values also positional",1,5,&RunGiveGear},
     Command{"spawnCaptain","<Role> [orc|olog] [Personality] [tribe=<name>] [tint=<name>]","create in a verified reusable army seat; use listTints for palette names",1,5,&RunSpawn},
     Command{"forceCheatDeath","<off|Scar|Role> [Role]","set future forced returns; structural checks remain",1,2,&RunForced,&CurrentForced},
     Command{"cheatDeathChance","<native|-1|0..100>","chance percent; -1/native keeps native chances",1,1,&RunChance,&CurrentChance},
@@ -753,7 +826,7 @@ inline bool Remove(){
     bool ok=returns::Remove();for(auto& h:hooks)if(h){if(!h->unHook()){ok=false;continue;}h.reset();}
     if(!ok)return false;for(auto& g:gateways)ok=g.Remove()&&ok;
     if(ok)ok=spawn_tint_models::Remove();
-    if(ok){spawn_tint::Remove();installed=false;vacate=nullptr;originalPersonalityPick=nullptr;originalTribePick=nullptr;originalCreate=nullptr;originalRoleWeight=nullptr;
+    if(ok){give_gear::Remove();spawn_tint::Remove();installed=false;vacate=nullptr;originalPersonalityPick=nullptr;originalTribePick=nullptr;originalCreate=nullptr;originalRoleWeight=nullptr;
         creatingPersonality=creatingTribe=0;personalityPicked=tribePicked=naturalCreation=offeringForge=false;
         cd::consoleChancePercent.store(-2.0f);if(changedMode)SetConsoleMode(input,savedMode);changedMode=false;pending={};
         {std::lock_guard<std::mutex> lock(commandMutex);commands.clear();}{std::lock_guard<std::mutex> lock(policyMutex);forced={};}}
@@ -843,6 +916,6 @@ inline bool Install(){
     else if(!spawn_tint_models::Install(image))Print("spawn tint model synchronization unavailable: native signature/hook check failed");
     stopping.store(false);installed=true;
     try{reader=std::thread(&InputLoop);}catch(...){Remove();return false;}
-    Print("v20 installed; 60 native tint palettes / listTints; saved/live tint synchronization; all Forge roles offered at %.1f%%; type help; commands run on game thread",forgeChancePercent.load());return true;
+    Print("v24 installed; giveGear / listGear / listGearBonuses / listGearLooks; native tint catalog; all Forge roles offered at %.1f%%; type help; commands run on game thread",forgeChancePercent.load());return true;
 }
 } // namespace sow::debug_commands
